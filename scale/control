@@ -1,0 +1,31 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -eo pipefail
+B=$(realpath "$1")
+T=$(realpath "$2")
+cd "$B"
+source ./env
+gcc -DHOST_CONTROL -O1 -Wall -Wextra -Werror -I"$T/x540/include" -idirafter sys/usr/include "$T/texture.c" -l:libEGL.so.1 -l:libGL.so.1 -o "$T/control"
+cd "$T"
+export LIBGL_ALWAYS_SOFTWARE=1 MESA_SHADER_CACHE_DISABLE=true
+for stage in texture target; do
+ timeout 15 ./control dummy "$stage" >"$stage.log"
+ grep -F 'software correctly rejected' "$stage.log"
+ grep -Fx "PASS $stage complete" "$stage.log"
+ test "$(grep -c '^PASS tile=' "$stage.log")" = "$([ "$stage" = texture ] && echo 17 || echo 16)"
+ for fault in INJECT_LAST INJECT_TILE INJECT_TIMEOUT; do
+  if [ "$fault" = INJECT_TIMEOUT ] && [ "$stage" != target ]; then continue; fi
+  rc=0
+  env "$fault=1" timeout 15 ./control dummy "$stage" >fault.log 2>&1 || rc=$?
+  test "$rc" = 1
+  if grep -q '^PASS .* complete' fault.log; then exit 1; fi
+  case "$fault" in
+   INJECT_LAST) grep -Fq 'tile=15 xy=255,255' fault.log;;
+   INJECT_TILE) grep -Fq 'tile=1 xy=64,0' fault.log
+    if grep -q '^BEGIN tile=2 ' fault.log; then exit 1; fi;;
+   INJECT_TIMEOUT) grep -Fq 'FENCE producer result=0x911b' fault.log
+    if grep -q '^BEGIN tile=' fault.log; then exit 1; fi;;
+  esac
+  echo "PASS stop $stage $fault"
+ done
+done

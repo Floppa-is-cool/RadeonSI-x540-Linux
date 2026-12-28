@@ -11,26 +11,33 @@ case "$1" in
  echo 'PASS GFX COPY_DATA fence and guarded readback'
  echo 'OK amdgpu_device_deinitialize(dev)'
  echo 'OK amdgpu_cs_ctx_free(ctx)';;
- frames)
+ texture|target)
  echo 'GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49, simulated)'
- echo 'upload fence result=0x911c'
- echo 'ARIEL map linear=1 staging=0 stride=256 format=mock box=64x64'
- echo 'PASS upload 4096 pixels'
- echo 'GLSL 330 compiled and linked'
- echo 'ARIEL clear gfx blitter 64x64 linear'
- echo 'ARIEL CB0 linear=1 dcc=0 info=mock'
- echo 'ARIEL submit ip=0 bos=3 result=0'
- echo 'clear fence result=0x911a'
- echo 'ARIEL map linear=1 staging=0 stride=256 format=mock box=64x64'
- echo 'PASS clear 4096 pixels'
- for i in 0 1 2 3 4 5 6 7; do
-  echo "BEGIN reuse frame=$i"
-  echo 'ARIEL submit ip=0 bos=3 result=0'
-  echo 'GL fence result=0x911c'
-  echo 'ARIEL map linear=1 staging=0 stride=256 format=mock box=64x64'
-  echo 'PASS draw 4096 pixels'
-  echo "PASS reuse frame=$i pixels=4096"
+ echo 'PASS GLSL 330 sampler'
+ for n in 64 256; do
+  if [ "$1" = target ] && [ "$n" = 64 ]; then continue; fi
+  echo "BEGIN image $1 size=$n"
+  if [ "$1" = target ]; then
+   echo 'PASS GLSL 330 producer'
+   echo 'BEGIN producer draw'
+   echo 'ARIEL CB0 linear=1 dcc=0 info=mock'
+   echo 'ARIEL submit ip=0 bos=3 result=0'
+   echo 'FENCE producer result=0x911c'
+  else
+   echo 'FENCE upload result=0x911a'
+  fi
+  i=0
+  while [ "$i" -lt "$((n*n/4096))" ]; do
+   echo "BEGIN tile=$i x=$((i*64%n)) y=$((i*64/n*64))"
+   echo 'ARIEL CB0 linear=1 dcc=0 info=mock'
+   echo 'ARIEL submit ip=0 bos=3 result=0'
+   echo 'FENCE sample result=0x911c'
+   echo 'ARIEL map linear=1 staging=0 stride=256 format=mock box=64x64'
+   echo "PASS tile=$i pixels=4096"
+   i=$((i+1))
+  done
+  echo "PASS image $1 size=$n pixels=$((n*n))"
  done
- echo 'PASS reuse frames=8 pixels=32768';;
+ echo "PASS $1 complete";;
  *) exit 2;;
 esac

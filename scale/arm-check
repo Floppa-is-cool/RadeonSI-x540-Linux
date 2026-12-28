@@ -1,0 +1,36 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -eo pipefail
+D=$(cd "$(dirname "$0")/.." && pwd)
+B=$(realpath "$1")
+T=$(realpath "$2")
+cd "$B"
+source ./env
+cd "$T"
+mkdir -p ubuntu
+echo "a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2  base.gz" | sha256sum -c -
+tar -xzf base.gz -C ubuntu usr/lib/aarch64-linux-gnu usr/bin/mawk
+u=$T/ubuntu/usr/lib/aarch64-linux-gnu
+q=(qemu-aarch64 -E LD_BIND_NOW=1 -E GBM_BACKEND=dri -E MESA_LOADER_DRIVER_OVERRIDE=radeonsi -E LIBGL_DRIVERS_PATH="$T/x540/lib/dri" -E GBM_BACKENDS_PATH="$T/x540/lib/gbm" "$u/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$T/x540/lib:$u")
+"${q[@]}" --version | sed -n 1p
+for prog in sample mount-private x540/bin/device x540/lib/dri/radeonsi_dri.so; do
+ "${q[@]}" --list "./$prog" >deps
+ echo "PASS ARM64 loader $prog"
+done
+v=$(readelf --version-info sample | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1)
+echo "Probe highest glibc requirement $v"
+test "$(printf '%s\n' "$v" GLIBC_2.39 | sort -V |tail -1)" = GLIBC_2.39
+for stage in texture target; do
+ sh "$D/X540-Lab/tests/fixture" "$stage" > fixture.log
+ "${q[@]}" ubuntu/usr/bin/mawk -v stage="$stage" -f check.awk fixture.log
+ rc=0
+ sed '/^BEGIN tile=5 /d' fixture.log | "${q[@]}" ubuntu/usr/bin/mawk -v stage="$stage" -f check.awk >negative-audit.log || rc=$?
+ test "$rc" = 65
+ echo "PASS ARM64 mawk accepts $stage evidence and rejects missing tile"
+done
+rc=0
+timeout 15 "${q[@]}" ./sample /dev/null texture >negative.log 2>&1 || rc=$?
+test "$rc" = 1
+grep -q '^FAIL line' negative.log
+if grep -q '^BEGIN image' negative.log; then exit 1; fi
+echo 'PASS ARM64 /dev/null refused before drawing'

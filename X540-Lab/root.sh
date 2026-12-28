@@ -8,7 +8,7 @@ fail() { echo "STOP $2" >&2; exit "$1"; }
 [ "$(id -u)" = 0 ] || fail 77 'Temporary root denied'
 case "$sid" in ''|*[!0-9a-f]*) exit 2;; esac
 [ "${#sid}" -eq 32 ] || exit 2
-case "$stage" in info|buffers|frames|logs|cleanup) ;; *) exit 2;; esac
+case "$stage" in info|buffers|texture|target|logs|cleanup) ;; *) exit 2;; esac
 dir=/data/local/tmp/x540-app-$sid
 node=/dev/dri/renderD$number
 r=$dir/root

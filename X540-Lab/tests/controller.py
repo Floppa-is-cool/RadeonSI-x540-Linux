@@ -62,16 +62,16 @@ public final class Check {
   run(s,"info");
   require(s.exists() && s.passed()==1 && !s.blocked());
   run(s,"buffers");require(s.passed()==2);
-  run(s,"frames");require(s.blocked() && s.passed()==2);
-  s.start("x11",128);require(!s.busy);
-  s.start("frames",128);require(!s.busy);
+  run(s,"texture");require(s.blocked() && s.passed()==2);
+  s.start("target",128);require(!s.busy);
+  s.start("texture",128);require(!s.busy);
   run(s,"logs");require(s.blocked() && s.recent().contains("fixture-device-log"));
   CountDownLatch export=new CountDownLatch(1);
   s.save(null,msg->export.countDown());
   require(export.await(5,TimeUnit.SECONDS));
   require(Files.readString(Path.of("export.txt")).contains("Root exit=124"));
   run(s,"cleanup");require(!s.exists() && s.passed()==0 && s.hasLog());
-  require(Files.readAllLines(Path.of("calls")).equals(java.util.List.of("info","buffers","frames","logs","cleanup")));
+  require(Files.readAllLines(Path.of("calls")).equals(java.util.List.of("info","buffers","texture","logs","cleanup")));
   System.out.println("PASS JVM controller, full binary pipe, failure lockout, no retries, recovery, export and cleanup");
   System.exit(0);
  }
@@ -95,7 +95,7 @@ if stage=='info':
  assert len(data)>38000000
  assert hashlib.sha256(data).hexdigest() in sys.argv[2]
 else:assert not data
-if stage=='frames':print('STOP simulated timeout');sys.exit(124)
+if stage=='texture':print('STOP simulated timeout');sys.exit(124)
 if stage=='logs':print('fixture-device-log');print('LOGS end')
 elif stage=='cleanup':print('CLEAN done')
 else:print('END '+stage+' exit=0');print('CHECKED '+stage)

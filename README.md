@@ -1,7 +1,7 @@
 # RadeonSI-x540-Linux
 
-[Download X540 Lab Alpha 7](releases/x540-lab-alpha7/X540-Lab-alpha7.apk) · [Checksums and patch](releases/x540-lab-alpha7/) · [Tablet guide](X540-Lab/README.md) · [Evidence](repeat/README.md)
+[Download X540 Lab Alpha 8](releases/x540-lab-alpha8/X540-Lab-alpha8.apk) · [Checksums and patch](releases/x540-lab-alpha8/) · [Tablet guide](X540-Lab/README.md) · [Evidence](scale/README.md)
 
-This development branch tests eight synchronized offscreen frames on SM-X520 X520XXUBDZJA with the unchanged native exp1.4 RadeonSI driver. Alpha 7 passed offline checks. Physical Alpha 7 results are pending.
+The SM-X520 owner verified eight changing 64×64 frames with all 32,768 pixels correct on Alpha 7. Alpha 8 uses the same native exp1.4 RadeonSI driver for a 256×256 texture and render target experiment. It passed host checks and awaits physical testing.
 
-The owner reported successful Alpha 6 hardware rendering and a static Xvfb-to-X4FB CPU copy. External GLX, Android presentation and full desktop acceleration remain unverified. [Preserved Alpha 6 branch](https://github.com/Floppa-is-cool/RadeonSI-x540-Linux/tree/x540-lab-alpha6) · [Alpha 5 driver](releases/x540-lab-alpha5/) · [Compute-clear investigation](exp1.4/) · [Credits](X540-Lab/SOURCES.md)
+[Preserved Alpha 7 branch](https://github.com/Floppa-is-cool/RadeonSI-x540-Linux/tree/x540-lab-alpha7) · [Alpha 6 bridge](bridge/) · [Alpha 5 driver](releases/x540-lab-alpha5/) · [Compute-clear investigation](exp1.4/) · [Credits](X540-Lab/SOURCES.md)
