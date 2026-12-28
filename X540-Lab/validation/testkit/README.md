@@ -1,6 +1,6 @@
-# Xclipse 540 validation kit • exp1.3 alpha
+# Xclipse 540 validation kit • exp1.4 alpha
 
-This kit contains the native exp1.3 driver and diagnostics. There is no separate driver install step. It requires a computer with Python 3.9+ and current Android platform-tools, an authorized USB debugging connection, and existing temporary root that works from the ADB shell via su -c. It does not obtain root. Use SM-X520 for the tablet. The helper also accepts the SM-A566 phone family for independent validation, with the same strict raw revision gates. A phone reporting zero revisions will stop. Use separate extracted kits and transcripts for different devices. Save work and keep a way to reboot the tablet. A chroot shares the Android kernel and a GPU fault can hang the whole device.
+This kit contains the native exp1.4 driver and diagnostics. There is no separate driver install step. It requires a computer with Python 3.9+ and current Android platform-tools, an authorized USB debugging connection, and existing temporary root that works from the ADB shell via su -c. It does not obtain root. Use SM-X520 for the tablet. The helper also accepts the SM-A566 phone family for independent validation, with the same strict raw revision gates. A phone reporting zero revisions will stop. Use separate extracted kits and transcripts for different devices. Save work and keep a way to reboot the tablet. A chroot shares the Android kernel and a GPU fault can hang the whole device.
 
 ## First session
 
@@ -35,7 +35,7 @@ Only after a clean buffers result, run
 python3 tablet.py offscreen
 ```
 
-Info reads the UAPI. Buffers creates a kernel context, exercises binary sync objects, both VA request forms and PRIME sharing. Offscreen checks an uploaded pattern and blue clear with direct linear reads before the shader test. It creates a desktop OpenGL context through GBM and EGL, compiles shaders, waits on a GL fence and checks 4,096 pixels. The stage script checks the expected renderer and result lines as well as the process exit code. The underlying probes repeat read-only identification as a precaution. No completed stage is automatically rerun.
+Info reads the UAPI. Buffers creates a kernel context, exercises binary sync objects, both VA request forms and PRIME sharing. Offscreen checks an uploaded pattern and blue graphics clear with direct linear reads before the shader test. It creates a desktop OpenGL context through GBM and EGL, compiles shaders, waits on a GL fence and checks 4,096 pixels. The stage script checks the expected renderer and result lines as well as the process exit code. The underlying probes repeat read-only identification as a precaution. No completed stage is automatically rerun.
 
 After a clean offscreen result run `python3 tablet.py threads` separately. A worker writes a mapped uniform buffer before the draw thread checks a second pattern. Only after a clean worker result, start an existing local X server with direct GLX, DRI3 and Present. No X server is installed by this kit. Use its actual display number. For example, with an abstract X socket on display 0 run
 

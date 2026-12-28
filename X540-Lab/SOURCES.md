@@ -1,4 +1,4 @@
-Alpha 4 uses the exp1.3 and exp1.2 overlays on the preserved exp1.1 source. Historical pins below describe the inherited components. See ../exp1.3 for current changes.
+Alpha 5 uses the exp1.4, exp1.3 and exp1.2 overlays on the preserved exp1.1 source. Historical pins below describe the inherited components. See ../exp1.4 for current changes.
 
 # Version pins, provenance and component licenses
 

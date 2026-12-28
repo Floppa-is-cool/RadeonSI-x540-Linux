@@ -105,7 +105,7 @@ final class Session {
             LabProtocol.Result result=new LabProtocol.Result(name);
             int code=-1;
             try{
-                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 4 =====");
+                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 5 =====");
                 write(Build.MODEL+"  "+Build.DISPLAY+"  renderD"+chosen);
                 if(name.equals("x11"))write("Local display :"+display);
                 write("Requesting temporary root");

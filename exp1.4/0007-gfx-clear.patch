@@ -1,0 +1,69 @@
+--- a/src/gallium/drivers/radeonsi/si_barrier.c
++++ b/src/gallium/drivers/radeonsi/si_barrier.c
+@@ -60,6 +60,12 @@
+    if (!ctx->compute_is_busy)
+       flags &= ~SI_BARRIER_SYNC_CS;
+ 
++   if ((ctx->screen->debug_flags & DBG(NO_TILING)) &&
++       (flags & (SI_BARRIER_SYNC_AND_INV_CB | SI_BARRIER_SYNC_CS | SI_BARRIER_WB_L2)))
++      fprintf(stderr, "ARIEL barrier cb=%d cs=%d wb_l2=%d inv_l2=%d\n",
++              !!(flags & SI_BARRIER_SYNC_AND_INV_CB), !!(flags & SI_BARRIER_SYNC_CS),
++              !!(flags & SI_BARRIER_WB_L2), !!(flags & SI_BARRIER_INV_L2));
++
+    /* Track the last CB/DB flush. */
+    if (flags & SI_BARRIER_SYNC_AND_INV_CB) {
+       ctx->num_cb_cache_flushes++;
+--- a/src/gallium/drivers/radeonsi/si_clear.c
++++ b/src/gallium/drivers/radeonsi/si_clear.c
+@@ -988,7 +988,16 @@
+    if (!buffers)
+       return; /* all buffers have been cleared */
+ 
+-   si_fb_clear_via_compute(sctx, &buffers, color);
++   /* ARIEL lab only. Leave the normal GFX blitter responsible for this
++    * one linear attachment. No CPU fill and no second attempt. */
++   const bool lab_gfx = sctx->gfx_level == GFX10_3 &&
++      (sctx->screen->debug_flags & DBG(NO_TILING)) &&
++      buffers == PIPE_CLEAR_COLOR0 && fb->nr_cbufs == 1 &&
++      fb->width == 64 && fb->height == 64 && fb->cbufs[0].texture &&
++      fb->cbufs[0].texture->nr_samples <= 1 &&
++      ((struct si_texture *)fb->cbufs[0].texture)->surface.is_linear;
++   if (!lab_gfx)
++      si_fb_clear_via_compute(sctx, &buffers, color);
+    if (!buffers)
+       return; /* all buffers have been cleared */
+ 
+@@ -1064,6 +1073,8 @@
+          sctx->sqtt_next_event = EventCmdClearDepthStencilImage;
+    }
+ 
++   if (lab_gfx)
++      fprintf(stderr, "ARIEL clear gfx blitter 64x64 linear\n");
+    si_blitter_begin(sctx, SI_CLEAR);
+    util_blitter_clear(sctx->blitter, fb->width, fb->height, util_framebuffer_get_num_layers(fb),
+                       buffers, color, depth, stencil, sctx->framebuffer.nr_samples > 1);
+--- a/src/gallium/drivers/radeonsi/si_state.c
++++ b/src/gallium/drivers/radeonsi/si_state.c
+@@ -55,6 +55,10 @@
+        (sctx->shader.ps.cso->info.colors_written & 0x3) == 0)
+       cb_target_mask = 0;
+ 
++   if (sctx->screen->debug_flags & DBG(NO_TILING))
++      fprintf(stderr, "ARIEL color target_mask=%08x enabled=%08x blend=%08x\n",
++              cb_target_mask, sctx->framebuffer.colorbuf_enabled_4bit, blend->cb_target_mask);
++
+    /* GFX9: Flush DFSM when CB_TARGET_MASK changes.
+     * I think we don't have to do anything between IBs.
+     */
+--- a/src/gallium/winsys/amdgpu/drm/amdgpu_cs.cpp
++++ b/src/gallium/winsys/amdgpu/drm/amdgpu_cs.cpp
+@@ -2134,6 +2134,9 @@
+    } else {
+       if (queue_type != USERQ) {
+          r = amdgpu_cs_submit_ib_kernelq(acs, num_submit_real_buffers, bo_list, &seq_no);
++         if (aws->info.family_id == FAMILY_MGFX)
++            fprintf(stderr, "ARIEL submit ip=%u bos=%u result=%d\n",
++                    (unsigned)acs->ip_type, (unsigned)num_submit_real_buffers, r);
+ 
+          if (!r) {
+             /* Success. */

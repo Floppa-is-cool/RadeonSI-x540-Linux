@@ -19,7 +19,7 @@ public final class MainActivity extends Activity {
     private static final int MATCH=-1, WRAP=-2;
     private static final String[] TITLES={"Device info","Buffers & sync","Offscreen draw","Worker upload","X11 presentation"};
     private static final String[] DETAILS={"SGPU identity, memory and firmware","GTT USWC, PRIME and GPU copy",
-        "Linear upload, blue clear and GLSL draw","Mapped uniform buffer and pixel check","Optional • DRI3, GLX and window pixels"};
+        "Linear upload, graphics clear and GLSL draw","Mapped uniform buffer and pixel check","Optional • DRI3, GLX and window pixels"};
     private final TextView[] badges=new TextView[5],indices=new TextView[5];
     private Session s;
     private TextView status,count,console,device,logState;
@@ -90,8 +90,8 @@ public final class MainActivity extends Activity {
         LinearLayout head=box(0);ImageView chip=new ImageView(this);chip.setImageResource(R.drawable.chip);
         add(head,chip,dp(46),dp(46),0,0);
         LinearLayout name=box(1);name.setPadding(dp(13),0,0,0);
-        put(name,text("X540 Lab",25,INK,true),0);put(name,text("RadeonSI  /  exp1.3",13,MUTED,false),0);
-        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  04",GOLD,0xff392f26),WRAP,WRAP,0,0);
+        put(name,text("X540 Lab",25,INK,true),0);put(name,text("RadeonSI  /  exp1.4",13,MUTED,false),0);
+        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  05",GOLD,0xff392f26),WRAP,WRAP,0,0);
         put(main,head,0);
         LinearLayout hw=box(0);
         device=text("",14,INK,true);add(hw,device,0,WRAP,0,1);
@@ -204,7 +204,7 @@ public final class MainActivity extends Activity {
         String[] messages={
             "Allow temporary root to unpack a private Ubuntu environment under /data/local/tmp and query renderD"+node+". This stage does not draw. Save work before starting.",
             "First GPU submission. Copy four bytes on the graphics ring and check the fence and memory. Android may freeze or reboot. Save work and review the info log first.",
-            "Each step checks a separate fence and 4,096 pixels. Experimental commands could freeze or reboot Android. Save all work. Continue only after a clean buffer test.",
+            "This build uses a graphics blitter for the clear. Each step checks a separate fence and 4,096 pixels. Experimental commands could freeze or reboot Android. Save all work. Continue only after a clean buffer test.",
             "A worker writes a mapped buffer before a second shader draw. Stop at any corruption or instability.",
             "Requires your own trusted, authenticated local X server on :"+display+" with DRI3 and Present. The stock Xvfb desktop is unsuitable. Leave the test window unobscured. A GPU fault may freeze Android."};
         new AlertDialog.Builder(this).setTitle(TITLES[i]).setMessage(messages[i]+"\n\nOnly this check will run.")

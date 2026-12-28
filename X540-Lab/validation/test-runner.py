@@ -17,6 +17,9 @@ echo 'OK amdgpu_cs_ctx_free(ctx)'
 echo 'GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49, simulated)'
 echo 'GLSL 330 compiled and linked'
 echo 'upload fence result=0x911c'
+echo 'ARIEL clear gfx blitter 64x64 linear'
+echo 'ARIEL CB0 linear=1 dcc=0 info=mock'
+echo 'ARIEL submit ip=0 bos=3 result=0'
 echo 'clear fence result=0x911a'
 echo 'PASS upload 4096 pixels'
 echo 'PASS clear 4096 pixels'
@@ -69,7 +72,7 @@ with tempfile.TemporaryDirectory() as d:
  p=Path(d); prepare(p); (p/'enforcing').write_text('0')
  run(p,'info',2,[])
  print('PASS permissive SELinux refused before opening device')
-for line in ('PASS clear 4096 pixels','ARIEL map linear=1 staging=0','upload fence result=0x911c'):
+for line in ('ARIEL clear gfx blitter','ARIEL CB0 linear=1','ARIEL submit ip=0','PASS clear 4096 pixels','ARIEL map linear=1 staging=0','upload fence result=0x911c'):
  with tempfile.TemporaryDirectory() as d:
   p=Path(d);prepare(p)
   f=p/'probe'
@@ -79,3 +82,12 @@ for line in ('PASS clear 4096 pixels','ARIEL map linear=1 staging=0','upload fen
   run(p,'offscreen',65,stages[:3])
   run(p,'threads',65,stages[:3])
   print('PASS rejected missing evidence',line)
+with tempfile.TemporaryDirectory() as d:
+ p=Path(d);prepare(p)
+ f=p/'probe'
+ f.write_text(f.read_text()+"echo 'ARIEL submit ip=0 bos=3 result=-5'\n")
+ (p/'x540/SHA256SUMS').write_text(hashlib.sha256(f.read_bytes()).hexdigest()+'  ../probe\n')
+ for i,s in enumerate(stages[:2]):run(p,s,0,stages[:i+1])
+ run(p,'offscreen',65,stages[:3])
+ run(p,'threads',65,stages[:3])
+ print('PASS rejected failed kernel submit despite success markers')

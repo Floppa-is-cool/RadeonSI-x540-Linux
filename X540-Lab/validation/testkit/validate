@@ -82,6 +82,10 @@ for stage in info buffers offscreen threads x11; do
     grep -Eq '^GL fence result=0x911[ac]$' "$log" &&
     grep -Fxq '4096 pixels correct' "$log" || rc=65
     if [ "$stage" != x11 ]; then
+     grep -Fxq 'ARIEL clear gfx blitter 64x64 linear' "$log" || rc=65
+     grep -Fq 'ARIEL CB0 linear=1 dcc=0 ' "$log" || rc=65
+     grep -Eq '^ARIEL submit ip=0 bos=[1-9][0-9]* result=0$' "$log" || rc=65
+     if grep -E '^ARIEL submit ' "$log" | grep -vq ' result=0$'; then rc=65; fi
      for phase in upload clear draw; do
       grep -Fxq "PASS $phase 4096 pixels" "$log" || rc=65
      done

@@ -1,5 +1,5 @@
 # RadeonSI-x540-Linux
 
-[Alpha 4 download and handoff](releases/x540-lab-alpha4/) · [Build guide](X540-Lab/README.md) · [Hardware findings](exp1.3/README.md) · [Alpha 3](releases/x540-lab-alpha3/) · [Deferred RADV control](fallback/)
+[Alpha 5 APK, source and checksums](releases/x540-lab-alpha5/) · [Build guide](X540-Lab/README.md) · [Hardware findings](exp1.4/README.md) · [Alpha 4](releases/x540-lab-alpha4/) · [Deferred RADV control](fallback/)
 
-SM-X520 Alpha 3 passed GFX COPY_DATA and guarded readback. The offscreen draw fence completed, but pixel (0,0) was transparent black. Alpha 4 isolates the linear transfer path. Hardware OpenGL correctness remains unverified. Keep the existing desktop defaults.
+SM-X520 Alpha 4 passed the GFX copy and linear texture upload checks. The separate renderbuffer clear failed before the application draw. Alpha 5 isolates the graphics clear path. Native desktop rendering remains unverified.
