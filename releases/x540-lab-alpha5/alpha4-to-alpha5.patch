@@ -1,0 +1,363 @@
+diff --git a/README.md b/README.md
+index 314ce47..18b181c 100644
+--- a/README.md
++++ b/README.md
+@@ -1,5 +1,5 @@
+ # RadeonSI-x540-Linux
+ 
+-[Alpha 4 download and handoff](releases/x540-lab-alpha4/) · [Build guide](X540-Lab/README.md) · [Hardware findings](exp1.3/README.md) · [Alpha 3](releases/x540-lab-alpha3/) · [Deferred RADV control](fallback/)
++[Alpha 5 APK, source and checksums](releases/x540-lab-alpha5/) · [Build guide](X540-Lab/README.md) · [Hardware findings](exp1.4/README.md) · [Alpha 4](releases/x540-lab-alpha4/) · [Deferred RADV control](fallback/)
+ 
+-SM-X520 Alpha 3 passed GFX COPY_DATA and guarded readback. The offscreen draw fence completed, but pixel (0,0) was transparent black. Alpha 4 isolates the linear transfer path. Hardware OpenGL correctness remains unverified. Keep the existing desktop defaults.
++SM-X520 Alpha 4 passed the GFX copy and linear texture upload checks. The separate renderbuffer clear failed before the application draw. Alpha 5 isolates the graphics clear path. Native desktop rendering remains unverified.
+diff --git a/X540-Lab/AndroidManifest.xml b/X540-Lab/AndroidManifest.xml
+index 4637a06..205e3ab 100644
+--- a/X540-Lab/AndroidManifest.xml
++++ b/X540-Lab/AndroidManifest.xml
+@@ -1,8 +1,8 @@
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+-    package="org.onelinux.x540lab" android:versionCode="4" android:versionName="1.0-alpha4">
++    package="org.onelinux.x540lab" android:versionCode="5" android:versionName="1.0-alpha5">
+     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
+     <application android:allowBackup="false" android:debuggable="false" android:usesCleartextTraffic="false"
+-        android:icon="@drawable/chip" android:label="X540 Lab α4" android:theme="@style/Lab">
++        android:icon="@drawable/chip" android:label="X540 Lab α5" android:theme="@style/Lab">
+         <activity android:name="org.onelinux.x540lab.MainActivity" android:exported="true" android:launchMode="singleTop"
+             android:windowSoftInputMode="adjustResize">
+             <intent-filter>
+diff --git a/X540-Lab/README.md b/X540-Lab/README.md
+index f87def1..7d146b0 100644
+--- a/X540-Lab/README.md
++++ b/X540-Lab/README.md
+@@ -1,16 +1,16 @@
+-# X540 Lab Alpha 4
++# X540 Lab Alpha 5
+ 
+-Use this standalone diagnostic on the SM-X520 with existing temporary root and SELinux enforcing. Save work and keep at least 500 MiB free. This APK contains Ubuntu Base 24.04.5 ARM64 and the native Mesa 26.1.0 exp1.3 RadeonSI candidate. It uses no VM, Vulkan wrapper or software renderer. Android shares the kernel and can freeze or reboot during a GPU test.
++Use this standalone diagnostic on the SM-X520 with existing temporary root and SELinux enforcing. Save work and keep at least 500 MiB free. This APK contains Ubuntu Base 24.04.5 ARM64 and the native Mesa 26.1.0 exp1.4 RadeonSI candidate. It uses no VM, Vulkan wrapper or software renderer. Android shares the kernel and can freeze or reboot during a GPU test.
+ 
+-Package org.onelinux.x540lab.alpha4 installs alongside Alpha 3 and uses the same signing certificate. Keep the old transcript. Do not mix sessions. Use the owning app for cleanup. Only one session should be active.
++Package org.onelinux.x540lab.alpha5 installs alongside Alpha 4 and uses the same signing certificate. Keep the old transcript. Do not mix sessions. Use the owning app for cleanup. Only one session should be active.
+ 
+-**Save the Alpha 3 log and use Alpha 3 cleanup while idle. Start a fresh Alpha 4 session only if there was no hang or instability. Run Device info, Test buffers and Run offscreen draw individually, stopping on any failure. Export the log before worker testing.** Use renderD128. Keep the app in the foreground and inspect x540-logs.txt for personal details before sharing it. Check model, Android build, kernel, query results, ACCEL_WORKING, firmware versions, alignments, eligibility and END info. A read-only probe can finish and still block progression. Exit 65 means the runner lacks evidence or rejected eligibility. Never relax a predicate merely to continue.
++**Save the Alpha 4 log and use Alpha 4 cleanup while idle. Start a fresh Alpha 5 session only if there was no hang or instability. Run Device info, Test buffers and Run offscreen draw individually, stopping on any failure. Export the log before worker testing.** Use renderD128. Keep the app in the foreground and inspect x540-logs.txt for personal details before sharing it. Check model, Android build, kernel, query results, ACCEL_WORKING, firmware versions, alignments, eligibility and END info. A read-only probe can finish and still block progression. Exit 65 means the runner lacks evidence or rejected eligibility. Never relax a predicate merely to continue.
+ 
+ Review each result before authorizing another stage in the same boot.
+ 
+ 1. Device info uses a read-only descriptor and no libdrm device initialization or submissions.
+ 2. Test buffers performs the **first real GPU submission** after syncobj, VA, WC flags and PRIME alias checks. A single GFX copy must complete within the fence timeout with exact data and unchanged guards.
+-3. Run offscreen draw checks a texture upload, opaque blue renderbuffer clear, then the original shader pattern using direct linear reads. Each phase has a separate fence and 4,096 pixel checks. Export the log here and stop.
++3. Run offscreen draw checks a texture upload, opaque blue graphics blitter clear, then the original shader pattern using direct linear reads. Each phase has a separate fence and 4,096 pixel checks. Export the log here and stop.
+ 4. Test worker upload checks a mapped uniform buffer filled by a worker and a new pixel pattern. A pass cannot establish arbitrary threaded correctness.
+ 5. Test X11 needs a separate trusted local DRI3/Present server on the same GPU with authentication and an unobscured window. Skip stock OneLinux Xvfb.
+ 
+@@ -18,17 +18,17 @@ On error, timeout, visual corruption or instability stop immediately. Never retr
+ 
+ ## Build from the RadeonSI-x540-Linux checkout
+ 
+-The source overlay ZIP supplements commit 530c8575503c2803d215f2f3251951eb8ec618d9. The development branch includes the baseline. Use Debian 13 amd64, GCC/G++, pkg-config, dpkg-deb, Python 3.12 with pip, patch, curl, GNU tar, xz, unzip, zip, OpenSSL, Java 21 JDK, Android SDK platform 35 and build-tools 35.0.0. Verify SDK.sha256 against the official archives. ANDROID_HOME may point at the SDK or a directory containing extracted android-15 and android-35. Use a new directory without spaces and at least 5 GiB free.
++The source overlay ZIP supplements commit 1606d25e98e649669110a12d364d1285df57f57b. The development branch includes the baseline. Use Debian 13 amd64, GCC/G++, pkg-config, dpkg-deb, Python 3.12 with pip, patch, curl, GNU tar, xz, unzip, zip, OpenSSL, Java 21 JDK, Android SDK platform 35 and build-tools 35.0.0. Verify SDK.sha256 against the official archives. ANDROID_HOME may point at the SDK or a directory containing extracted android-15 and android-35. Use a new directory without spaces and at least 5 GiB free.
+ 
+-    git clone --branch x540-lab-alpha4 https://github.com/Floppa-is-cool/RadeonSI-x540-Linux.git
++    git clone --branch x540-lab-alpha5 https://github.com/Floppa-is-cool/RadeonSI-x540-Linux.git
+     cd RadeonSI-x540-Linux
+     B=$(mktemp -d)
+-    bash exp1.3/prepare "$B"
++    bash exp1.4/prepare "$B"
+     (cd "$B" && JOBS=4 bash kit/build-noble "$B/kit")
+     bash exp1.2/tests/replay "$B"
+     bash exp1.2/package-lab "$B"
+     bash exp1.3/controls "$B"
+ 
+-The build assembles the preserved four patches plus 0005 and 0006, replaces the probes, runs ABI, profile and loader checks, then creates the validation ZIP and APK. Build-noble uses the pinned package lists and Python tools. The ABI reference texts were generated from the pinned SGPU, libdrm and Mesa headers. The SGPU device struct is shorter, so compare offsets of used fields. Host-control needs Xvfb Unix socket access. The APK builder reuses the hash-checked Ubuntu archive from Alpha 2. LAB_KEYSTORE and LAB_PASSWORD may specify your private lab key with alias lab. By default it creates a private local key under ignored build/. Do not commit credentials. Different keys, paths, build IDs and timestamps can change digests.
++The build assembles the preserved four patches plus 0005, 0006 and 0007, replaces the probes, runs ABI, profile and loader checks, then creates the validation ZIP and APK. Build-noble uses the pinned package lists and Python tools. The ABI reference texts were generated from the pinned SGPU, libdrm and Mesa headers. The SGPU device struct is shorter, so compare offsets of used fields. Host-control needs Xvfb Unix socket access. The APK builder reuses the hash-checked Ubuntu archive from Alpha 2. LAB_KEYSTORE and LAB_PASSWORD may specify your private lab key with alias lab. By default it creates a private local key under ignored build/. Do not commit credentials. Different keys, paths, build IDs and timestamps can change digests.
+ 
+-Outputs are $B/x540-arm64.tar.xz, $B/X540-validation-alpha.zip and X540-Lab/build/X540-Lab-alpha4.apk. See ../exp1.3/README.md for the hardware review and ../fallback for the independent deferred control. See SOURCES.md for inherited licensing information.
++Outputs are $B/x540-arm64.tar.xz, $B/X540-validation-alpha.zip and X540-Lab/build/X540-Lab-alpha5.apk. See ../exp1.4/README.md for the hardware review and ../fallback for the independent deferred control. See SOURCES.md for inherited licensing information.
+diff --git a/X540-Lab/SOURCES.md b/X540-Lab/SOURCES.md
+index 01f1975..86487b2 100644
+--- a/X540-Lab/SOURCES.md
++++ b/X540-Lab/SOURCES.md
+@@ -1,4 +1,4 @@
+-Alpha 4 uses the exp1.3 and exp1.2 overlays on the preserved exp1.1 source. Historical pins below describe the inherited components. See ../exp1.3 for current changes.
++Alpha 5 uses the exp1.4, exp1.3 and exp1.2 overlays on the preserved exp1.1 source. Historical pins below describe the inherited components. See ../exp1.4 for current changes.
+ 
+ # Version pins, provenance and component licenses
+ 
+diff --git a/X540-Lab/build-apk b/X540-Lab/build-apk
+index 8de353d..f2203a7 100755
+--- a/X540-Lab/build-apk
++++ b/X540-Lab/build-apk
+@@ -14,7 +14,7 @@ work=$(mktemp -d build/compile.XXXXXXXX)
+ mkdir -p "$work"/{classes,gen,dex}
+ python3 inputs.py "${1:-inputs/ubuntu-base-24.04.5-base-arm64.tar.gz}" "${2:-inputs/X540-validation-alpha.zip}"
+ "$tools/aapt2" compile --dir res -o "$work/res.zip"
+-"$tools/aapt2" link --rename-manifest-package org.onelinux.x540lab.alpha4 -I "$platform" --manifest AndroidManifest.xml --java "$work/gen" -A build/assets -0 tar -o "$work/app.apk" "$work/res.zip"
++"$tools/aapt2" link --rename-manifest-package org.onelinux.x540lab.alpha5 -I "$platform" --manifest AndroidManifest.xml --java "$work/gen" -A build/assets -0 tar -o "$work/app.apk" "$work/res.zip"
+ java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform:$tools/core-lambda-stubs.jar" -d "$work/classes" java/*.java "$work"/gen/org/onelinux/x540lab/R.java
+ "$tools/d8" --release --min-api 29 --lib "$platform" --output "$work/dex" "$work"/classes/org/onelinux/x540lab/*.class
+ zip -qj "$work/app.apk" "$work/dex/classes.dex"
+@@ -26,7 +26,7 @@ if [ ! -f "$keystore" ];then
+  keytool -genkeypair -keystore "$keystore" -storepass:env LAB_PASSWORD -alias lab -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=X540 Lab private alpha'
+ fi
+ if [ -z "${LAB_PASSWORD:-}" ];then export LAB_PASSWORD=$(cat build/local.password);fi
+-apk=build/X540-Lab-alpha4.apk
++apk=build/X540-Lab-alpha5.apk
+ "$tools/apksigner" sign --ks "$keystore" --ks-pass env:LAB_PASSWORD --v4-signing-enabled false --out "$apk" "$work/aligned.apk"
+ "$tools/apksigner" verify --verbose --print-certs "$apk"
+ "$tools/zipalign" -c -p 4 "$apk"
+diff --git a/X540-Lab/java/MainActivity.java b/X540-Lab/java/MainActivity.java
+index 00cf821..cdbd948 100644
+--- a/X540-Lab/java/MainActivity.java
++++ b/X540-Lab/java/MainActivity.java
+@@ -19,7 +19,7 @@ public final class MainActivity extends Activity {
+     private static final int MATCH=-1, WRAP=-2;
+     private static final String[] TITLES={"Device info","Buffers & sync","Offscreen draw","Worker upload","X11 presentation"};
+     private static final String[] DETAILS={"SGPU identity, memory and firmware","GTT USWC, PRIME and GPU copy",
+-        "Linear upload, blue clear and GLSL draw","Mapped uniform buffer and pixel check","Optional • DRI3, GLX and window pixels"};
++        "Linear upload, graphics clear and GLSL draw","Mapped uniform buffer and pixel check","Optional • DRI3, GLX and window pixels"};
+     private final TextView[] badges=new TextView[5],indices=new TextView[5];
+     private Session s;
+     private TextView status,count,console,device,logState;
+@@ -90,8 +90,8 @@ public final class MainActivity extends Activity {
+         LinearLayout head=box(0);ImageView chip=new ImageView(this);chip.setImageResource(R.drawable.chip);
+         add(head,chip,dp(46),dp(46),0,0);
+         LinearLayout name=box(1);name.setPadding(dp(13),0,0,0);
+-        put(name,text("X540 Lab",25,INK,true),0);put(name,text("RadeonSI  /  exp1.3",13,MUTED,false),0);
+-        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  04",GOLD,0xff392f26),WRAP,WRAP,0,0);
++        put(name,text("X540 Lab",25,INK,true),0);put(name,text("RadeonSI  /  exp1.4",13,MUTED,false),0);
++        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  05",GOLD,0xff392f26),WRAP,WRAP,0,0);
+         put(main,head,0);
+         LinearLayout hw=box(0);
+         device=text("",14,INK,true);add(hw,device,0,WRAP,0,1);
+@@ -204,7 +204,7 @@ public final class MainActivity extends Activity {
+         String[] messages={
+             "Allow temporary root to unpack a private Ubuntu environment under /data/local/tmp and query renderD"+node+". This stage does not draw. Save work before starting.",
+             "First GPU submission. Copy four bytes on the graphics ring and check the fence and memory. Android may freeze or reboot. Save work and review the info log first.",
+-            "Each step checks a separate fence and 4,096 pixels. Experimental commands could freeze or reboot Android. Save all work. Continue only after a clean buffer test.",
++            "This build uses a graphics blitter for the clear. Each step checks a separate fence and 4,096 pixels. Experimental commands could freeze or reboot Android. Save all work. Continue only after a clean buffer test.",
+             "A worker writes a mapped buffer before a second shader draw. Stop at any corruption or instability.",
+             "Requires your own trusted, authenticated local X server on :"+display+" with DRI3 and Present. The stock Xvfb desktop is unsuitable. Leave the test window unobscured. A GPU fault may freeze Android."};
+         new AlertDialog.Builder(this).setTitle(TITLES[i]).setMessage(messages[i]+"\n\nOnly this check will run.")
+diff --git a/X540-Lab/java/Session.java b/X540-Lab/java/Session.java
+index 34af36d..1098b95 100644
+--- a/X540-Lab/java/Session.java
++++ b/X540-Lab/java/Session.java
+@@ -105,7 +105,7 @@ final class Session {
+             LabProtocol.Result result=new LabProtocol.Result(name);
+             int code=-1;
+             try{
+-                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 4 =====");
++                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 5 =====");
+                 write(Build.MODEL+"  "+Build.DISPLAY+"  renderD"+chosen);
+                 if(name.equals("x11"))write("Local display :"+display);
+                 write("Requesting temporary root");
+diff --git a/X540-Lab/tests/simulate.py b/X540-Lab/tests/simulate.py
+index a05799c..ce3f7b1 100644
+--- a/X540-Lab/tests/simulate.py
++++ b/X540-Lab/tests/simulate.py
+@@ -4,7 +4,7 @@ import os,subprocess,tempfile,hashlib,tarfile,io,zipfile,shlex
+ from pathlib import Path
+ assert os.geteuid()!=0,'Run host tests without root'
+ build=Path('build')
+-apk=zipfile.ZipFile(build/'X540-Lab-alpha4.apk')
++apk=zipfile.ZipFile(build/'X540-Lab-alpha5.apk')
+ bundle=apk.read('assets/bundle.tar')
+ shell=apk.read('assets/root.sh').decode()
+ assert shell==(build/'assets/root.sh').read_text() and '@BUNDLE@' not in shell
+diff --git a/X540-Lab/tests/stub.py b/X540-Lab/tests/stub.py
+index 9272c33..540bab9 100644
+--- a/X540-Lab/tests/stub.py
++++ b/X540-Lab/tests/stub.py
+@@ -36,6 +36,9 @@ echo 'OK amdgpu_cs_ctx_free(ctx)'
+ echo 'GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49, simulated)'
+ echo 'GLSL 330 compiled and linked'
+ echo 'upload fence result=0x911c'
++echo 'ARIEL clear gfx blitter 64x64 linear'
++echo 'ARIEL CB0 linear=1 dcc=0 info=mock'
++echo 'ARIEL submit ip=0 bos=3 result=0'
+ echo 'clear fence result=0x911a'
+ echo 'PASS upload 4096 pixels'
+ echo 'PASS clear 4096 pixels'
+diff --git a/X540-Lab/validation/test-runner.py b/X540-Lab/validation/test-runner.py
+index ebed5ea..2e90275 100644
+--- a/X540-Lab/validation/test-runner.py
++++ b/X540-Lab/validation/test-runner.py
+@@ -17,6 +17,9 @@ echo 'OK amdgpu_cs_ctx_free(ctx)'
+ echo 'GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49, simulated)'
+ echo 'GLSL 330 compiled and linked'
+ echo 'upload fence result=0x911c'
++echo 'ARIEL clear gfx blitter 64x64 linear'
++echo 'ARIEL CB0 linear=1 dcc=0 info=mock'
++echo 'ARIEL submit ip=0 bos=3 result=0'
+ echo 'clear fence result=0x911a'
+ echo 'PASS upload 4096 pixels'
+ echo 'PASS clear 4096 pixels'
+@@ -69,7 +72,7 @@ with tempfile.TemporaryDirectory() as d:
+  p=Path(d); prepare(p); (p/'enforcing').write_text('0')
+  run(p,'info',2,[])
+  print('PASS permissive SELinux refused before opening device')
+-for line in ('PASS clear 4096 pixels','ARIEL map linear=1 staging=0','upload fence result=0x911c'):
++for line in ('ARIEL clear gfx blitter','ARIEL CB0 linear=1','ARIEL submit ip=0','PASS clear 4096 pixels','ARIEL map linear=1 staging=0','upload fence result=0x911c'):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d);prepare(p)
+   f=p/'probe'
+@@ -79,3 +82,12 @@ for line in ('PASS clear 4096 pixels','ARIEL map linear=1 staging=0','upload fen
+   run(p,'offscreen',65,stages[:3])
+   run(p,'threads',65,stages[:3])
+   print('PASS rejected missing evidence',line)
++with tempfile.TemporaryDirectory() as d:
++ p=Path(d);prepare(p)
++ f=p/'probe'
++ f.write_text(f.read_text()+"echo 'ARIEL submit ip=0 bos=3 result=-5'\n")
++ (p/'x540/SHA256SUMS').write_text(hashlib.sha256(f.read_bytes()).hexdigest()+'  ../probe\n')
++ for i,s in enumerate(stages[:2]):run(p,s,0,stages[:i+1])
++ run(p,'offscreen',65,stages[:3])
++ run(p,'threads',65,stages[:3])
++ print('PASS rejected failed kernel submit despite success markers')
+diff --git a/X540-Lab/validation/testkit/README.md b/X540-Lab/validation/testkit/README.md
+index 4eaf8be..115b342 100644
+--- a/X540-Lab/validation/testkit/README.md
++++ b/X540-Lab/validation/testkit/README.md
+@@ -1,6 +1,6 @@
+-# Xclipse 540 validation kit • exp1.3 alpha
++# Xclipse 540 validation kit • exp1.4 alpha
+ 
+-This kit contains the native exp1.3 driver and diagnostics. There is no separate driver install step. It requires a computer with Python 3.9+ and current Android platform-tools, an authorized USB debugging connection, and existing temporary root that works from the ADB shell via su -c. It does not obtain root. Use SM-X520 for the tablet. The helper also accepts the SM-A566 phone family for independent validation, with the same strict raw revision gates. A phone reporting zero revisions will stop. Use separate extracted kits and transcripts for different devices. Save work and keep a way to reboot the tablet. A chroot shares the Android kernel and a GPU fault can hang the whole device.
++This kit contains the native exp1.4 driver and diagnostics. There is no separate driver install step. It requires a computer with Python 3.9+ and current Android platform-tools, an authorized USB debugging connection, and existing temporary root that works from the ADB shell via su -c. It does not obtain root. Use SM-X520 for the tablet. The helper also accepts the SM-A566 phone family for independent validation, with the same strict raw revision gates. A phone reporting zero revisions will stop. Use separate extracted kits and transcripts for different devices. Save work and keep a way to reboot the tablet. A chroot shares the Android kernel and a GPU fault can hang the whole device.
+ 
+ ## First session
+ 
+@@ -35,7 +35,7 @@ Only after a clean buffers result, run
+ python3 tablet.py offscreen
+ ```
+ 
+-Info reads the UAPI. Buffers creates a kernel context, exercises binary sync objects, both VA request forms and PRIME sharing. Offscreen checks an uploaded pattern and blue clear with direct linear reads before the shader test. It creates a desktop OpenGL context through GBM and EGL, compiles shaders, waits on a GL fence and checks 4,096 pixels. The stage script checks the expected renderer and result lines as well as the process exit code. The underlying probes repeat read-only identification as a precaution. No completed stage is automatically rerun.
++Info reads the UAPI. Buffers creates a kernel context, exercises binary sync objects, both VA request forms and PRIME sharing. Offscreen checks an uploaded pattern and blue graphics clear with direct linear reads before the shader test. It creates a desktop OpenGL context through GBM and EGL, compiles shaders, waits on a GL fence and checks 4,096 pixels. The stage script checks the expected renderer and result lines as well as the process exit code. The underlying probes repeat read-only identification as a precaution. No completed stage is automatically rerun.
+ 
+ After a clean offscreen result run `python3 tablet.py threads` separately. A worker writes a mapped uniform buffer before the draw thread checks a second pattern. Only after a clean worker result, start an existing local X server with direct GLX, DRI3 and Present. No X server is installed by this kit. Use its actual display number. For example, with an abstract X socket on display 0 run
+ 
+diff --git a/X540-Lab/validation/testkit/validate b/X540-Lab/validation/testkit/validate
+index 57d0a6d..68bcf5e 100755
+--- a/X540-Lab/validation/testkit/validate
++++ b/X540-Lab/validation/testkit/validate
+@@ -82,6 +82,10 @@ for stage in info buffers offscreen threads x11; do
+     grep -Eq '^GL fence result=0x911[ac]$' "$log" &&
+     grep -Fxq '4096 pixels correct' "$log" || rc=65
+     if [ "$stage" != x11 ]; then
++     grep -Fxq 'ARIEL clear gfx blitter 64x64 linear' "$log" || rc=65
++     grep -Fq 'ARIEL CB0 linear=1 dcc=0 ' "$log" || rc=65
++     grep -Eq '^ARIEL submit ip=0 bos=[1-9][0-9]* result=0$' "$log" || rc=65
++     if grep -E '^ARIEL submit ' "$log" | grep -vq ' result=0$'; then rc=65; fi
+      for phase in upload clear draw; do
+       grep -Fxq "PASS $phase 4096 pixels" "$log" || rc=65
+      done
+diff --git a/exp1.4/0007-gfx-clear.patch b/exp1.4/0007-gfx-clear.patch
+new file mode 100644
+index 0000000..5d558e6
+--- /dev/null
++++ b/exp1.4/0007-gfx-clear.patch
+@@ -0,0 +1,69 @@
++--- a/src/gallium/drivers/radeonsi/si_barrier.c
+++++ b/src/gallium/drivers/radeonsi/si_barrier.c
++@@ -60,6 +60,12 @@
++    if (!ctx->compute_is_busy)
++       flags &= ~SI_BARRIER_SYNC_CS;
++ 
+++   if ((ctx->screen->debug_flags & DBG(NO_TILING)) &&
+++       (flags & (SI_BARRIER_SYNC_AND_INV_CB | SI_BARRIER_SYNC_CS | SI_BARRIER_WB_L2)))
+++      fprintf(stderr, "ARIEL barrier cb=%d cs=%d wb_l2=%d inv_l2=%d\n",
+++              !!(flags & SI_BARRIER_SYNC_AND_INV_CB), !!(flags & SI_BARRIER_SYNC_CS),
+++              !!(flags & SI_BARRIER_WB_L2), !!(flags & SI_BARRIER_INV_L2));
+++
++    /* Track the last CB/DB flush. */
++    if (flags & SI_BARRIER_SYNC_AND_INV_CB) {
++       ctx->num_cb_cache_flushes++;
++--- a/src/gallium/drivers/radeonsi/si_clear.c
+++++ b/src/gallium/drivers/radeonsi/si_clear.c
++@@ -988,7 +988,16 @@
++    if (!buffers)
++       return; /* all buffers have been cleared */
++ 
++-   si_fb_clear_via_compute(sctx, &buffers, color);
+++   /* ARIEL lab only. Leave the normal GFX blitter responsible for this
+++    * one linear attachment. No CPU fill and no second attempt. */
+++   const bool lab_gfx = sctx->gfx_level == GFX10_3 &&
+++      (sctx->screen->debug_flags & DBG(NO_TILING)) &&
+++      buffers == PIPE_CLEAR_COLOR0 && fb->nr_cbufs == 1 &&
+++      fb->width == 64 && fb->height == 64 && fb->cbufs[0].texture &&
+++      fb->cbufs[0].texture->nr_samples <= 1 &&
+++      ((struct si_texture *)fb->cbufs[0].texture)->surface.is_linear;
+++   if (!lab_gfx)
+++      si_fb_clear_via_compute(sctx, &buffers, color);
++    if (!buffers)
++       return; /* all buffers have been cleared */
++ 
++@@ -1064,6 +1073,8 @@
++          sctx->sqtt_next_event = EventCmdClearDepthStencilImage;
++    }
++ 
+++   if (lab_gfx)
+++      fprintf(stderr, "ARIEL clear gfx blitter 64x64 linear\n");
++    si_blitter_begin(sctx, SI_CLEAR);
++    util_blitter_clear(sctx->blitter, fb->width, fb->height, util_framebuffer_get_num_layers(fb),
++                       buffers, color, depth, stencil, sctx->framebuffer.nr_samples > 1);
++--- a/src/gallium/drivers/radeonsi/si_state.c
+++++ b/src/gallium/drivers/radeonsi/si_state.c
++@@ -55,6 +55,10 @@
++        (sctx->shader.ps.cso->info.colors_written & 0x3) == 0)
++       cb_target_mask = 0;
++ 
+++   if (sctx->screen->debug_flags & DBG(NO_TILING))
+++      fprintf(stderr, "ARIEL color target_mask=%08x enabled=%08x blend=%08x\n",
+++              cb_target_mask, sctx->framebuffer.colorbuf_enabled_4bit, blend->cb_target_mask);
+++
++    /* GFX9: Flush DFSM when CB_TARGET_MASK changes.
++     * I think we don't have to do anything between IBs.
++     */
++--- a/src/gallium/winsys/amdgpu/drm/amdgpu_cs.cpp
+++++ b/src/gallium/winsys/amdgpu/drm/amdgpu_cs.cpp
++@@ -2134,6 +2134,9 @@
++    } else {
++       if (queue_type != USERQ) {
++          r = amdgpu_cs_submit_ib_kernelq(acs, num_submit_real_buffers, bo_list, &seq_no);
+++         if (aws->info.family_id == FAMILY_MGFX)
+++            fprintf(stderr, "ARIEL submit ip=%u bos=%u result=%d\n",
+++                    (unsigned)acs->ip_type, (unsigned)num_submit_real_buffers, r);
++ 
++          if (!r) {
++             /* Success. */
+diff --git a/exp1.4/README.md b/exp1.4/README.md
+new file mode 100644
+index 0000000..aa52ec3
+--- /dev/null
++++ b/exp1.4/README.md
+@@ -0,0 +1,12 @@
++# ARIEL exp1.4 • isolate graphics from compute clears
++
++On SM-X520 X520XXUBDZJA, Alpha 4 repeated the successful GFX COPY_DATA result. The upload pattern passed all 4096 pixels on linear RGBA8 at 256 bytes per row without staging. The separate renderbuffer clear completed (0x911c) with GL_NO_ERROR but all 4096 pixels differed, 4088 were transparent zero, none blue, none retained the CPU sentinel. The other eight values are unknown. Shader linking passed. The application draw never ran. No CB0 line was recorded. No crash was reported. This evidence does not establish that the upload used GPU execution or that all renderbuffer reads are correct.
++
++Mesa 26.1 si_clear.c skips tiled fast clear on linear surfaces. gfx6_clear then calls si_fb_clear_via_compute, which normally selects compute when a linear target is taller than one row. The helper can decline. Missing CB0 output is consistent with compute, though Alpha 4 lacked explicit path logging.
++
++Patch 0007 bypasses that helper for the lab's single linear 64x64 single-sample color attachment under AMD_DEBUG=notiling. The ordinary util_blitter_clear graphics path performs the clear. It adds diagnostics for the path, target mask, reduced barrier flags and kernel submissions. CB0 state and map logging remain from 0006. These report driver decisions, not hardware completion. The upload, separate renderbuffer, GL clear call, shaders, fences, full pixel checks, BO policy and ordering remain unchanged. No CPU fill or second submission on failure. No change to desktop defaults. Only offscreen and worker request notiling.
++
++If clear and draw pass, the regular compute route remains suspect. Do not infer the specific cause. JimVulkan RADV v1.9.5 src/amd/common/ac_gpu_info.c sets gfx11_shader_core on Xclipse and uses it for packed local invocation IDs and descriptor generation. Our ACO emits GFX11 instructions while si_shader_args.c consumes compiler_info.local_invocation_ids_packed from GFX10.3, which is false. Next isolate workgroup indexing with a bounded 2D compute test and separately compare image descriptors. If the graphics clear fails, inspect CB0, target mask, barriers, kernel submissions and actual pixels. Compare M2 register encoding and visibility before further shader changes. Do not retry hangs.
++
++## Earlier hardware results
++
+diff --git a/exp1.4/prepare b/exp1.4/prepare
+new file mode 100644
+index 0000000..5371231
+--- /dev/null
++++ b/exp1.4/prepare
+@@ -0,0 +1,10 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++set -euo pipefail
++D=$(cd "$(dirname "$0")" && pwd)
++B=$(realpath "${1:?new working directory}")
++bash "$D/../exp1.3/prepare" "$B"
++cp "$D"/*.patch "$B/kit/patches/"
++sed -i 's/exp1\.3/exp1.4/g' "$B/kit/package" "$B/kit/scripts/remove"
++sed -i 's/Alpha 4/Alpha 5/' "$B/kit/scripts/run"
++cat "$D/README.md" "$D/../exp1.3/README.md" "$D/../exp1.2/README.md" > "$B/kit/REPORT.md"

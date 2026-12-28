@@ -1,0 +1,325 @@
+===== app5 =====
+{'BASE': 'a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2', 'PAYLOAD': 'f7e3ec454235cdb64622eeec0a58eb831de0c495a4e93eb323594641ed5d2cea', 'HELPER': '4d007bbe152a9d09884e6d8355e1aa49c59cb5e94e2e75f89ccf71f458210f5c', 'INSIDE': '8abeccfd5763672c432a7c091c4a35f59b9048adecc1ac54e7f13b7aee554c76', 'MANIFEST': '2a0d259b2a128963dfc41de66dc8e4063a302cf9d3d74ff7f3558bf76ad16b89', 'BUNDLE': 'becaa93d768582bb0ce75ce1e43f4d521badf2f391fe519998cfb534717af7a6'}
+warning: [options] source value 8 is obsolete and will be removed in a future release
+warning: [options] target value 8 is obsolete and will be removed in a future release
+warning: [options] To suppress warnings about obsolete options, use -Xlint:-options.
+Note: java/MainActivity.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+3 warnings
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): false
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=X540 Lab private alpha
+Signer #1 certificate SHA-256 digest: 99e9cc7009b317f09a8102e3941985117b2e3295338bf893214bf5d127e2fb0e
+Signer #1 certificate SHA-1 digest: 799a8bff407c369419c97e33fe0896b93a11f362
+Signer #1 certificate MD5 digest: 211763846e0d819a4f9eadfc161ab353
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 3072
+Signer #1 public key SHA-256 digest: 2f0c0f77f60e17c6dbf8eb7c0d0de66e168278dfc8a3c63243e93709df365e74
+Signer #1 public key SHA-1 digest: 3387baec60fa1a7cad8bbddeda9e43fb9c2a4ec5
+Signer #1 public key MD5 digest: c42231a9fc3ccae43e922050cda84764
+4c9c815cacf82c08c3cbe06f1f7e7b4d435079121b3fc6eab969ba1f5fb1286b  build/X540-Lab-alpha5.apk
+PASS stage order, persisted stops, root input validation, evidence and exit gates
+PASS APK dex, assembly, pinned ARM64 archive digests
+PASS root, model, enforcing and missing-device guards
+PASS damaged stdin refused before extraction
+PASS namespace failure before chroot, saved mount log, no GPU access
+PASS verified extraction, namespace preconditions, all five simulated stages, log recovery and cookie removal
+PASS busy cleanup refusal, reboot gate and scoped deletion
+PASS JVM controller, full binary pipe, failure lockout, no retries, recovery, export and cleanup
+PASS stopped without retry info exit 42
+PASS stopped without retry buffers exit 42
+PASS stopped without retry offscreen exit 42
+PASS stopped without retry threads exit 42
+PASS stopped without retry x11 exit 42
+PASS stopped without retry offscreen hang 124
+PASS stopped without retry offscreen falsepass 65
+PASS stopped without retry info falsepass 65
+PASS stopped without retry buffers falsepass 65
+PASS stopped without retry threads falsepass 65
+PASS individual stages, ordering and repeat suppression
+PASS missing DISPLAY stops before X11 and preserves completed prerequisites
+PASS interrupted stage blocked
+PASS permissive SELinux refused before opening device
+PASS rejected missing evidence ARIEL clear gfx blitter
+PASS rejected missing evidence ARIEL CB0 linear=1
+PASS rejected missing evidence ARIEL submit ip=0
+PASS rejected missing evidence PASS clear 4096 pixels
+PASS rejected missing evidence ARIEL map linear=1 staging=0
+PASS rejected missing evidence upload fence result=0x911c
+PASS rejected failed kernel submit despite success markers
+===== verify5 =====
+ARM64 ABI baseline matches
+synthetic MGFX, Rembrandt GFX10.3, CU=4, AddrLib max alignment=65536
+PM4 remap verified, context defaults + test writes 897 dwords, no submission
+SGPU: unsupported identity or missing X540_EXPERIMENTAL (DRM 3.49 id=73a0 chip=2300100 ext=2300100 GB_ADDR_CONFIG=0)
+rejected synthetic case 1
+SGPU: unsupported identity or missing X540_EXPERIMENTAL (DRM 3.49 id=1 chip=2300100 ext=2300100 GB_ADDR_CONFIG=142)
+rejected synthetic case 2
+X540: refusing non-MGFX hardware
+rejected synthetic case 3
+SGPU: unverified ARIEL topology or DMA flags
+rejected synthetic case 4
+SGPU: unverified ARIEL topology or DMA flags
+rejected synthetic case 5
+SGPU: invalid unified GTT heap
+rejected synthetic case 6
+SGPU: expected gfx_v10_0 with a graphics queue, got 11.0
+rejected synthetic case 7
+amdgpu: ac_drm_query_firmware_version(me) failed.
+rejected synthetic case 8
+SGPU: unsupported identity or missing X540_EXPERIMENTAL (DRM 3.50 id=73a0 chip=2300100 ext=2300100 GB_ADDR_CONFIG=142)
+rejected synthetic case 9
+SGPU: unsupported identity or missing X540_EXPERIMENTAL (DRM 3.49 id=73a0 chip=2300100 ext=2300100 GB_ADDR_CONFIG=142)
+rejected synthetic case 10
+SGPU: unsupported identity or missing X540_EXPERIMENTAL (DRM 3.49 id=73a0 chip=2300100 ext=2300100 GB_ADDR_CONFIG=142)
+rejected synthetic case 11
+SGPU: unverified ARIEL topology or DMA flags
+rejected synthetic case 12
+SGPU: unsupported identity or missing X540_EXPERIMENTAL (DRM 3.49 id=73a0 chip=2600200 ext=2300100 GB_ADDR_CONFIG=142)
+rejected synthetic case 13
+SGPU: unsupported identity or missing X540_EXPERIMENTAL (DRM 3.49 id=73a0 chip=0 ext=0 GB_ADDR_CONFIG=142)
+rejected synthetic case 14
+SGPU: unsupported identity or missing X540_EXPERIMENTAL (DRM 3.49 id=73a0 chip=2300100 ext=2600200 GB_ADDR_CONFIG=142)
+rejected synthetic case 15
+SGPU: unsupported identity or missing X540_EXPERIMENTAL (DRM 3.49 id=73a0 chip=2300100 ext=0 GB_ADDR_CONFIG=142)
+rejected synthetic case 16
+SGPU: unverified ARIEL topology or DMA flags
+rejected synthetic case 17
+ARM64 loaded /tmp/m/pkg/opt/x540/bin/device
+ARM64 loaded /tmp/m/pkg/opt/x540/bin/render
+ARM64 loaded /tmp/m/pkg/opt/x540/lib/libGL.so
+ARM64 loaded /tmp/m/pkg/opt/x540/lib/libEGL.so
+ARM64 loaded /tmp/m/pkg/opt/x540/lib/libGLESv1_CM.so
+ARM64 loaded /tmp/m/pkg/opt/x540/lib/libGLESv2.so
+ARM64 loaded /tmp/m/pkg/opt/x540/lib/libgbm.so
+ARM64 loaded /tmp/m/pkg/opt/x540/lib/libgallium-26.1.0.so
+ARM64 loaded /tmp/m/pkg/opt/x540/lib/dri/radeonsi_dri.so
+ARM64 loaded /tmp/m/pkg/opt/x540/lib/gbm/dri_gbm.so
+FAIL v && v->name (last errno=25 Inappropriate ioctl for device)
+FAIL fd>=0 (last errno=2 No such file or directory)
+BEGIN fd>=0
+BEGIN struct gbm_device *g=gbm_create_device
+MESA-LOADER: failed to retrieve device information
+MESA-LOADER: failed to retrieve device information
+BEGIN g
+FAIL line 238 g (EGL=0x3000 errno=2)
+BEGIN d
+FAIL line 193 d (EGL=0x3000 errno=12)
+Expected negative exits verified
+Installed /tmp/m/verify.f0M2dP/x540
+mkdir: cannot create directory ‘/tmp/m/verify.f0M2dP/x540’: File exists
+Install, overwrite refusal and removal verified
+===== replay5 =====
+ELIGIBILITY failures=0
+ACCEL_WORKING=0
+ELIGIBILITY failures=3
+INELIGIBLE accel!=0
+INELIGIBLE d.num_tcc_blocks==1
+INELIGIBLE d.ids_flags==0xc
+PASS synthetic info only. ACCEL, TCC and DMA failures independently reported.
+===== loader5 =====
+ld.so (Ubuntu GLIBC 2.39-0ubuntu8.8) stable release version 2.39.
+PASS load device
+PASS load render
+PASS load libEGL.so.1.0.0
+PASS load libGL.so.1.2.0
+PASS load libGLESv1_CM.so.1.1.0
+PASS load libGLESv2.so.2.0.0
+PASS load libX11-xcb.so.1
+PASS load libX11.so.6
+PASS load libXau.so.6
+PASS load libXdmcp.so.6
+PASS load libXext.so.6
+PASS load libXxf86vm.so.1
+PASS load libdrm.so.2
+PASS load libdrm_amdgpu.so.1
+PASS load libelf.so.1
+PASS load libexpat.so.1
+PASS load libffi.so.8
+PASS load libgbm.so.1.0.0
+PASS load libgcc_s.so.1
+PASS load libstdc++.so.6
+PASS load libwayland-client.so.0
+PASS load libxcb-dri3.so.0
+PASS load libxcb-glx.so.0
+PASS load libxcb-present.so.0
+PASS load libxcb-randr.so.0
+PASS load libxcb-shm.so.0
+PASS load libxcb-sync.so.1
+PASS load libxcb-xfixes.so.0
+PASS load libxcb.so.1
+PASS load libxshmfence.so.1
+PASS load libz.so.1
+PASS load libzstd.so.1
+PASS load libdril_dri.so
+PASS load dri_gbm.so
+Highest required GLIBC_2.38
+FAIL v && v->name (last errno=25 Inappropriate ioctl for device)
+BEGIN fd>=0
+BEGIN struct gbm_device *g=gbm_create_device
+MESA-LOADER: failed to retrieve device information
+MESA-LOADER: failed to retrieve device information
+BEGIN g
+FAIL line 238 g (EGL=0x3000 errno=2)
+BEGIN d
+FAIL line 193 d (EGL=0x3000 errno=12)
+Expected negative exits with Ubuntu Base and immediate symbol binding verified
+Cannot connect to local X server, check socket and authorization
+PASS provider loaded, missing X server refused
+===== mount5 =====
+PASS all mount calls including optional X11 and cookie
+STOP bind proc errno=16 (Device or resource busy)
+STOP read-only bind remount proc errno=16 (Device or resource busy)
+STOP bind sys errno=16 (Device or resource busy)
+STOP read-only bind remount sys/fs/selinux errno=16 (Device or resource busy)
+STOP tmpfs dev/shm errno=16 (Device or resource busy)
+STOP bind dev/dri/renderD128 errno=16 (Device or resource busy)
+STOP read-only bind remount tmp/x540.auth errno=16 (Device or resource busy)
+STOP read-only check proc errno=30 (Read-only file system)
+===== controls5 =====
+BEGIN d!=EGL_NO_DISPLAY && eglInitialize(d,NULL,NULL)
+BEGIN eglBindAPI(EGL_OPENGL_API)
+BEGIN EGLContext c=eglCreateContext
+BEGIN c!=EGL_NO_CONTEXT
+BEGIN eglMakeCurrent(d,EGL_NO_SURFACE,EGL_NO_SURFACE,c)
+BEGIN r
+GL_RENDERER=llvmpipe (LLVM 19.1.7, 256 bits)
+GL_VENDOR=Mesa GL_VERSION=4.5 (Core Profile) Mesa 25.0.7-2+deb13u1
+BEGIN !native(r) && strstr(r,"llvmpipe")
+HOST CONTROL ONLY: software correctly rejected by native predicate
+BEGIN glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE
+BEGIN upload fence
+BEGIN glGetError()==GL_NO_ERROR
+BEGIN fence
+upload fence result=0x911a
+BEGIN status==GL_ALREADY_SIGNALED || status==GL_CONDITION_SATISFIED
+BEGIN upload glReadPixels RGBA8
+BEGIN glGetError()==GL_NO_ERROR
+upload (0,0)=0,0,0,255
+upload (31,0)=124,0,123,255
+upload (32,0)=128,0,160,255
+upload (32,32)=128,128,160,255
+upload (63,63)=252,252,219,255
+upload mismatch=0 zero=0 sentinel=0 blue=0 red=0 green=0
+PASS upload 4096 pixels
+BEGIN glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE
+BEGIN glCompileShader
+BEGIN glCompileShader
+BEGIN glLinkProgram
+GLSL 330 compiled and linked
+BEGIN clear fence
+BEGIN glGetError()==GL_NO_ERROR
+BEGIN fence
+clear fence result=0x911c
+BEGIN status==GL_ALREADY_SIGNALED || status==GL_CONDITION_SATISFIED
+BEGIN clear glReadPixels RGBA8
+BEGIN glGetError()==GL_NO_ERROR
+clear (0,0)=0,0,255,255
+clear (31,0)=0,0,255,255
+clear (32,0)=0,0,255,255
+clear (32,32)=0,0,255,255
+clear (63,63)=0,0,255,255
+clear mismatch=0 zero=0 sentinel=0 blue=4096 red=0 green=0
+PASS clear 4096 pixels
+BEGIN glDrawArrays
+BEGIN draw fence
+BEGIN glGetError()==GL_NO_ERROR
+BEGIN fence
+GL fence result=0x911c
+BEGIN status==GL_ALREADY_SIGNALED || status==GL_CONDITION_SATISFIED
+BEGIN draw glReadPixels RGBA8
+BEGIN glGetError()==GL_NO_ERROR
+draw (0,0)=255,0,0,255
+draw (31,0)=255,0,0,255
+draw (32,0)=0,255,0,255
+draw (32,32)=0,255,0,255
+draw (63,63)=0,255,0,255
+draw mismatch=0 zero=0 sentinel=0 blue=0 red=2048 green=2048
+PASS draw 4096 pixels
+4096 pixels correct
+BEGIN d!=EGL_NO_DISPLAY && eglInitialize(d,NULL,NULL)
+BEGIN eglBindAPI(EGL_OPENGL_API)
+BEGIN EGLContext c=eglCreateContext
+BEGIN c!=EGL_NO_CONTEXT
+BEGIN eglMakeCurrent(d,EGL_NO_SURFACE,EGL_NO_SURFACE,c)
+BEGIN r
+GL_RENDERER=llvmpipe (LLVM 19.1.7, 256 bits)
+GL_VENDOR=Mesa GL_VERSION=4.5 (Core Profile) Mesa 25.0.7-2+deb13u1
+BEGIN !native(r) && strstr(r,"llvmpipe")
+HOST CONTROL ONLY: software correctly rejected by native predicate
+BEGIN glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE
+BEGIN upload fence
+BEGIN glGetError()==GL_NO_ERROR
+BEGIN fence
+upload fence result=0x911a
+BEGIN status==GL_ALREADY_SIGNALED || status==GL_CONDITION_SATISFIED
+BEGIN upload glReadPixels RGBA8
+BEGIN glGetError()==GL_NO_ERROR
+upload (0,0)=0,0,0,255
+upload (31,0)=124,0,123,255
+upload (32,0)=128,0,160,255
+upload (32,32)=128,128,160,255
+upload (63,63)=252,252,219,255
+upload mismatch=0 zero=0 sentinel=0 blue=0 red=0 green=0
+PASS upload 4096 pixels
+BEGIN glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE
+BEGIN glCompileShader
+BEGIN glCompileShader
+BEGIN glLinkProgram
+GLSL 330 compiled and linked
+BEGIN map
+BEGIN !pthread_create(&producer,NULL,upload,map)
+BEGIN !pthread_join(producer,NULL)
+BEGIN glUnmapBuffer(GL_UNIFORM_BUFFER)
+BEGIN block!=GL_INVALID_INDEX
+BEGIN glGetError()==GL_NO_ERROR
+BEGIN clear fence
+BEGIN glGetError()==GL_NO_ERROR
+BEGIN fence
+clear fence result=0x911c
+BEGIN status==GL_ALREADY_SIGNALED || status==GL_CONDITION_SATISFIED
+BEGIN clear glReadPixels RGBA8
+BEGIN glGetError()==GL_NO_ERROR
+clear (0,0)=0,0,255,255
+clear (31,0)=0,0,255,255
+clear (32,0)=0,0,255,255
+clear (32,32)=0,0,255,255
+clear (63,63)=0,0,255,255
+clear mismatch=0 zero=0 sentinel=0 blue=4096 red=0 green=0
+PASS clear 4096 pixels
+BEGIN glDrawArrays
+BEGIN draw fence
+BEGIN glGetError()==GL_NO_ERROR
+BEGIN fence
+GL fence result=0x911c
+BEGIN status==GL_ALREADY_SIGNALED || status==GL_CONDITION_SATISFIED
+BEGIN draw glReadPixels RGBA8
+BEGIN glGetError()==GL_NO_ERROR
+draw (0,0)=255,0,255,255
+draw (31,0)=0,255,255,255
+draw (32,0)=255,0,255,255
+draw (32,32)=255,0,0,255
+draw (63,63)=0,255,0,255
+draw mismatch=0 zero=0 sentinel=0 blue=0 red=1024 green=1024
+PASS draw 4096 pixels
+4096 pixels correct
+PASS worker UBO and two-axis readback
+FAIL upload (63,63) RGBA 0 0 0 0 expected 252 252 219 255
+upload mismatch=1 zero=1 sentinel=0 blue=0 red=0 green=0
+PASS injected upload error stopped at first failed phase
+FAIL clear (63,63) RGBA 0 0 0 0 expected 0 0 255 255
+clear mismatch=1 zero=1 sentinel=0 blue=4095 red=0 green=0
+PASS injected clear error stopped at first failed phase
+FAIL draw (63,63) RGBA 0 0 0 0 expected 0 255 0 255
+draw mismatch=1 zero=1 sentinel=0 blue=0 red=2048 green=2047
+PASS injected draw error stopped at first failed phase
+===== controller5 =====
+PASS simulated info exit 42
+PASS simulated logs exit 0
+PASS verified Ubuntu and diagnostic extraction, payload hashes, log retrieval. No mounts or GPU access.
