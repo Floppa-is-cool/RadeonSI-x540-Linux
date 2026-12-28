@@ -69,14 +69,14 @@ static void wait_once(const char *phase)
     gl_ok("fence");
 }
 
-enum { TILE=64, COUNT=TILE*TILE };
+enum { SIZE=256, TILE=64, COUNT=TILE*TILE, ACROSS=SIZE/TILE, TILES=ACROSS*ACROSS };
 typedef unsigned char rgba[4];
 
-static void compare(rgba *pixels)
+static void compare(rgba *pixels,int tile,int u,int v)
 {
     int first=-1, wrong=0, zero=0, sentinel=0, opaque=0, alpha_only=0;
     for(int i=0;i<COUNT;i++){
-        int x=i%TILE, y=i/TILE;
+        int x=u+i%TILE, y=v+i/TILE;
         const unsigned char *p=pixels[i];
         const rgba want={x,y,x^y,255};
         if(!memcmp(p,(rgba){0,0,0,0},4))zero++;
@@ -91,56 +91,64 @@ static void compare(rgba *pixels)
     printf("STATS pixels=4096 mismatch=%d zero=%d sentinel=%d opaque=%d alpha_only=%d\n",
            wrong,zero,sentinel,opaque,alpha_only);
     if(first>=0){
-        int x=first%TILE, y=first/TILE;
+        int x=u+first%TILE, y=v+first/TILE;
         const unsigned char *p=pixels[first];
-        fprintf(stderr,"FAIL texture size=64 tile=0 xy=%d,%d got=%u,%u,%u,%u expected=%d,%d,%d,255\n",
-                x,y,p[0],p[1],p[2],p[3],x,y,x^y);
+        fprintf(stderr,"FAIL texture size=256 tile=%d xy=%d,%d got=%u,%u,%u,%u expected=%d,%d,%d,255\n",
+                tile,x,y,p[0],p[1],p[2],p[3],x,y,x^y);
         exit(1);
     }
 }
 
 static void test_image(GLuint sampler)
 {
-    static rgba input[COUNT];
-    puts("BEGIN image texture size=64");
+    static rgba input[SIZE*SIZE];
+    puts("BEGIN image texture size=256");
     GLuint tex;
     glGenTextures(1,&tex);
     glBindTexture(GL_TEXTURE_2D,tex);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-    for(int i=0;i<COUNT;i++){
-        int x=i%TILE, y=i/TILE;
+    for(int i=0;i<SIZE*SIZE;i++){
+        int x=i%SIZE, y=i/SIZE;
         input[i][0]=x;
         input[i][1]=y;
         input[i][2]=x^y;
         input[i][3]=255;
     }
-    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,TILE,TILE,0,GL_RGBA,GL_UNSIGNED_BYTE,input);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,SIZE,SIZE,0,GL_RGBA,GL_UNSIGNED_BYTE,input);
     gl_ok("glTexImage2D");
     wait_once("upload");
     glUseProgram(sampler);
     glViewport(0,0,TILE,TILE);
     GLint origin=glGetUniformLocation(sampler,"origin");
     REQUIRE(origin>=0);
-    puts("BEGIN tile=0 x=0 y=0");
-    glUniform2i(origin,0,0);
-    gl_ok("sampler state");
-    glDrawArrays(GL_TRIANGLES,0,3);
-    wait_once("sample");
-    rgba pixels[COUNT];
-    memset(pixels,0xa5,sizeof pixels);
-    puts("BEGIN glReadPixels");
-    glReadPixels(0,0,TILE,TILE,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
-    gl_ok("glReadPixels");
+    for(int tile=0;tile<TILES;tile++){
+        int u=(tile%ACROSS)*TILE, v=(tile/ACROSS)*TILE;
+        printf("BEGIN tile=%d x=%d y=%d\n",tile,u,v);
+        glUniform2i(origin,u,v);
+        gl_ok("sampler state");
+        glDrawArrays(GL_TRIANGLES,0,3);
+        wait_once("sample");
+        rgba pixels[COUNT];
+        memset(pixels,0xa5,sizeof pixels);
+        puts("BEGIN glReadPixels");
+        glReadPixels(0,0,TILE,TILE,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+        gl_ok("glReadPixels");
 #ifdef HOST_CONTROL
-    if(getenv("INJECT_LAST"))pixels[COUNT-1][3]=0;
-    if(getenv("INJECT_FIRST"))pixels[0][3]=0;
-    if(getenv("INJECT_ZERO"))memset(pixels,0,sizeof pixels);
+        if(getenv("INJECT_LAST") && tile==TILES-1)pixels[COUNT-1][3]=0;
+        if(getenv("INJECT_FIRST"))pixels[0][3]=0;
+        if(getenv("INJECT_ZERO"))memset(pixels,0,sizeof pixels);
+        if(getenv("INJECT_STALE") && tile==4){
+            pixels[0][1]=0;
+            pixels[0][2]=0;
+        }
 #endif
-    compare(pixels);
+        compare(pixels,tile,u,v);
+        printf("PASS tile=%d pixels=%d\n",tile,COUNT);
+    }
     glDeleteTextures(1,&tex);
     gl_ok("texture cleanup");
-    puts("PASS image texture size=64 pixels=4096");
+    puts("PASS image texture size=256 pixels=65536");
 }
 int main(int argc,char **argv)
 {

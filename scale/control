@@ -11,8 +11,9 @@ export LIBGL_ALWAYS_SOFTWARE=1 MESA_SHADER_CACHE_DISABLE=true
 timeout 15 ./control dummy texture >texture.log
 grep -F 'software correctly rejected' texture.log
 grep -Fx "PASS texture complete" texture.log
-grep -Fx "STATS pixels=4096 mismatch=0 zero=0 sentinel=0 opaque=4096 alpha_only=0" texture.log
-for fault in INJECT_FIRST INJECT_LAST INJECT_ZERO INJECT_TIMEOUT; do
+test "$(grep -Fxc 'STATS pixels=4096 mismatch=0 zero=0 sentinel=0 opaque=4096 alpha_only=0' texture.log)" = 16
+grep -Fx 'PASS image texture size=256 pixels=65536' texture.log
+for fault in INJECT_FIRST INJECT_LAST INJECT_STALE INJECT_ZERO INJECT_TIMEOUT; do
  rc=0
  env "$fault=1" timeout 15 ./control dummy texture >fault.log 2>&1 || rc=$?
  test "$rc" = 1
@@ -20,7 +21,9 @@ for fault in INJECT_FIRST INJECT_LAST INJECT_ZERO INJECT_TIMEOUT; do
  case "$fault" in
   INJECT_FIRST) grep -Fq 'xy=0,0 got=0,0,0,0 expected=0,0,0,255' fault.log
    grep -Fq 'mismatch=1 zero=1 sentinel=0 opaque=4095 alpha_only=1' fault.log;;
-  INJECT_LAST) grep -Fq 'xy=63,63' fault.log;;
+  INJECT_LAST) grep -Fq 'tile=15 xy=255,255' fault.log;;
+  INJECT_STALE) grep -Fq 'tile=4 xy=0,64' fault.log
+   if grep -q '^BEGIN tile=5 ' fault.log; then exit 1; fi;;
   INJECT_ZERO) grep -Fq 'mismatch=4096 zero=4096 sentinel=0 opaque=0 alpha_only=1' fault.log;;
   INJECT_TIMEOUT) grep -Fq 'FENCE sample result=0x911b' fault.log
    if grep -q '^BEGIN glReadPixels' fault.log; then exit 1; fi;;

@@ -1,34 +1,35 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Use a fresh verified exp1.5 Noble build and the published namespace helper.
+# Use a fresh verified exp1.6 Noble build and the published namespace helper.
 set -eo pipefail
 D=$(cd "$(dirname "$0")/.." && pwd)
-B=$(realpath "${1:?exp1.5 driver build directory}")
+B=$(realpath "${1:?exp1.6 driver build directory}")
 L="$D/X540-Lab"
 A="$D/releases/x540-lab-alpha6"
 T="$L/build/scale"
 mkdir -p "$L/build"
 (cd "$A" && sha256sum --quiet -c SHA256SUMS)
-(cd "$D/releases/x540-lab-alpha5" && sha256sum --quiet -c SHA256SUMS)
+(cd "$D/releases/x540-lab-alpha9" && sha256sum --quiet -c SHA256SUMS)
 (
  cd "$B"
  source ./env
  cd b
- python3 "$D/exp1.1/noble-kit/tests/profile.py" "$D/exp1.5/descriptor.c"
+ python3 "$D/exp1.1/noble-kit/tests/profile.py" "$D/exp1.6/descriptor.c"
 )
 T=$(mktemp -d "$T.XXXXXXXX")
 echo "Build directory $T"
 cd "$T"
-unzip -p "$A/X540-validation-alpha6.zip" payload.tar.gz | tar xzf - x540 mount-private android.sh
+unzip -p "$A/X540-validation-alpha6.zip" payload.tar.gz | tar xzf - mount-private android.sh
+tar xf "$D/releases/x540-lab-alpha9/x540-exp1.5-arm64.tar.xz" x540
 (cd x540 && sha256sum --quiet -c SHA256SUMS)
 mv x540 baseline
 tar xf "$B/x540-arm64.tar.xz" x540
-test "$(cat x540/.x540-id)" = x540-26.1.0-exp1.5-noble
+test "$(cat x540/.x540-id)" = x540-26.1.0-exp1.6-noble
 (cd x540 && sha256sum --quiet -c SHA256SUMS)
-if strings x540/lib/libgallium-26.1.0.so | grep -F 'ARIEL image RGBA8 64x64 format=' >descriptor-marker; then
+if strings x540/lib/libgallium-26.1.0.so | grep -F 'ARIEL image RGBA8 %ux%u format=' >descriptor-marker; then
  test -s descriptor-marker
 else
- echo 'Missing exp1.5 format marker' >&2
+ echo 'Missing exp1.6 format marker' >&2
  exit 1
 fi
 cmp baseline/bin/device x540/bin/device

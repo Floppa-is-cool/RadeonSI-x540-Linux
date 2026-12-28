@@ -14,7 +14,7 @@ def prepare(p,script=fixture):
  (p/'x540/.x540-id').write_text('fixture')
  (p/'x540/SHA256SUMS').write_text(hashlib.sha256(f.read_bytes()).hexdigest()+'  ../probe\n')
  (p/'enforcing').write_text('1')
- (p/'validate').write_text(runner.replace('/sys/fs/selinux/enforce','enforcing').replace('/usr/bin/env -i','/usr/bin/env').replace('= aarch64 ]','= '+os.uname().machine+' ]').replace('/dev/dri/renderD128','/dev/null').replace('/dev/dri/renderD[0-9][0-9][0-9]','/dev/null').replace('limit=45','limit=0.25'))
+ (p/'validate').write_text(runner.replace('sync -f logs',':').replace('/sys/fs/selinux/enforce','enforcing').replace('/usr/bin/env -i','/usr/bin/env').replace('= aarch64 ]','= '+os.uname().machine+' ]').replace('/dev/dri/renderD128','/dev/null').replace('/dev/dri/renderD[0-9][0-9][0-9]','/dev/null').replace('limit=45','limit=0.25'))
 def run(p,mode,rc,expected,bad='',kind=''):
  r=subprocess.run(['/bin/sh','validate',mode],cwd=p,env=dict(HOME=str(p),X540_MODEL='SM-X520',bad=bad,kind=kind),capture_output=True,timeout=8)
  assert r.returncode==rc,(r.returncode,r.stdout,r.stderr)
@@ -43,7 +43,8 @@ with tempfile.TemporaryDirectory() as d:
  print('PASS permissive SELinux refused before opening device')
 for old,new in [('ARIEL image','missing'),('format=42','format=56'),('last=0','last=1'),
  ('ARIEL CB0 linear=1','missing'),('mismatch=0','mismatch=1'),('opaque=4096','opaque=4095'),
- ('PASS image','missing'),('staging=0','staging=1'),('stride=256','stride=512'),
+ ('PASS image','missing'),('PASS tile','missing'),('256x256','64x64'),
+ ('i=$((i+1))','i=$((i+2))'),('i%4*64','0'),('lt 16','lt 15'),('lt 16','lt 17'),('staging=0','staging=1'),('stride=256','stride=512'),
  ('bos=6 result=0','bos=6 result=-5'),('FENCE sample result=0x911c','FENCE sample result=0x911b'),
  ('BEGIN tile','missing'),('GL_RENDERER=Samsung','GL_RENDERER=llvmpipe'),
  ('PASS texture complete','missing'),('BEGIN glReadPixels','BEGIN glReadPixels\nBEGIN glReadPixels'),

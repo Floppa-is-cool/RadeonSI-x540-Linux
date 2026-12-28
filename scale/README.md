@@ -1,38 +1,19 @@
-# X540 Lab Alpha 9 • one image format experiment
+# X540 Lab Alpha 10 • larger texture upload
 
-[Artifacts and checksums](../releases/x540-lab-alpha9/) · [Tablet guide](../X540-Lab/README.md) · [Driver change](../exp1.5/0008-image-format.patch)
+[Hardware findings through Alpha 9](../FINDINGS.md) · [Tablet guide](../X540-Lab/README.md) · [Files and hashes](../releases/x540-lab-alpha10/) · [Offline 3D and X11 prototype](../scene/)
 
-## What the tablet established
+**SM-X520 Alpha 10 hardware status is pending.** Alpha 9 verified the 64×64 case using image format 42. The Alpha 10 diagnostic uses the same GLSL 330 texelFetch and RGBA8 pattern with a larger source. It does not repeat the Alpha 9 small upload or launch an X server. No desktop selection, system installation or Android vendor change is included.
 
-The SM-X520 owner reported the following results on X520XXUBDZJA with SELinux enforcing and renderD128. No raw tablet logs are included.
+[Patch 0009](../exp1.6/0009-256-image.patch) extends the format lookup to 256×256. No other size is added. The GFX10.3 profile, GFX11 ACO adaptation, register map, mip fields, GTT USWC policy, synchronization, small clear workaround and readback limits remain unchanged. The uploaded image is 256 KiB. Expected RGBA bytes are x, y, x XOR y and 255.
 
-| Build | Hardware evidence | Limit |
-|---|---|---|
-| Alpha 5/6, exp1.4 | Guarded graphics copy, small direct uploads, graphics clear, shader pixels and worker passed. Alpha 6 also passed static private Xvfb and X4FB copies. | External display :0 connection failed before GLX. Compute clear remains unresolved. |
-| Alpha 7, exp1.4 | Eight fenced serial draws with changing worker data matched all 32,768 pixels. | No direct validation of sampled textures or sustained load. |
-| Alpha 8, exp1.4 | Eligibility and buffers passed. Native Samsung Xclipse 540 RadeonSI/ACO Mesa 26.1.0 linked GLSL 330. Upload fence 0x911a, graphics submission ip=0 result=0, sample fence 0x911c. CB0 linear, DCC off. Direct 64×64 RGBA8 readback at stride 256. | First comparison at (0,0) returned (0,0,0,0), expected (0,0,0,255). Exit 1. Both 256×256 tests were skipped. |
-| Alpha 9, exp1.5 | Awaiting tablet evidence. | Offscreen 64×64 only. No desktop change. |
+The probe uses a 4×4 grid of 64×64 regions in row-major order. Each uniform gives the integer source origin for one draw into the same 64×64 renderbuffer. Every draw requires a GL fence and exact readback before the next draw. A mismatch reports the region, absolute source coordinate and RGBA values. GL errors, timeout and wrong pixels stop the run. The app persists a stop before requesting root. The transcript checker rejects missing format, incorrect region order, absent submissions, failed fences, unexpected readback layout and incomplete counts. A zero process status without sufficient evidence becomes exit 65. The stage budget is 45 seconds. Each fence gets one wait of at most five seconds.
 
-The Alpha 8 probe stopped at its first mismatch. The other 4,095 pixels are unknown. The fence establishes completion. It cannot establish that the sampler read the intended bytes, that the shader wrote the expected value or that CPU visibility was correct. The missing optional configuration files also appeared on successful runs. The EGL cleanup message followed the failure.
+A complete result requires 16 successful checks and 65,536 matching pixels. This tests a larger upload, sampling across row boundaries, and reuse of the small target. It does not validate a 256×256 render target, mip chains, filtering, depth, sustained throughput, X11 or desktop operation.
 
-## Why this field
+## Offline evidence
 
-In Mesa 26.1.0, src/amd/common/ac_descriptors.c obtains image FORMAT from the GFX10.3 profile. In src/amd/registers/gfx10-rsrc.json RGBA8 UNORM is 56. In gfx11-rsrc.json RGBA8 UNORM is 42 and 56 means 16_16_16_16_SINT. JimVulkan's [other Xclipse profiles](https://github.com/JimVulkan/radeonsi-xclipse/blob/de14709fcdbb948d0fd302f075e1dc919122e4ac/src/amd/common/ac_gpu_info.c) can select a separate GFX11 [descriptor generation](https://github.com/JimVulkan/radeonsi-xclipse/blob/de14709fcdbb948d0fd302f075e1dc919122e4ac/src/amd/common/ac_descriptors.c). The same interpretation on ARIEL remains a hypothesis. The reported IP version and the shader ISA alone cannot settle it.
+The [ARM64 descriptor control](../exp1.6/descriptor.c) compares eight Mesa descriptor words for 64×64 and 256×256 with single and multiple allocated levels. Negative controls cover 256×64, 128×128, multisampling, another PCI ID and R8. The package checks compare the device probe, dependency list and libraries other than Gallium with Alpha 9. ARM64 user-mode checks cover the ABI, synthetic identity, loader, invalid devices and transcript parsing. Simulated root and JVM checks cover manual order, failure lockout, recovery and cleanup.
 
-Patch 0008 switches only the image format lookup for 64×64 single-sample PIPE_FORMAT_R8G8B8A8_UNORM on the gated MGFX device. This also applies to other matching image views in this private build. Nobody should deploy this size-specific experiment as a desktop driver. The existing GFX10.3 RESOURCE_LEVEL and mip/LOD fields, Rembrandt layout, PM4, ACO GFX11 code generation, GTT USWC policy, AMD_DEBUG=notiling and workaround for small graphics clears remain unchanged.
+The separate software reference checks every coordinate and injects first-pixel alpha loss, final-pixel corruption, a stale region, all-zero data and a fence timeout. An independent host control tests 3D depth and X11 copy behavior. Neither reference is included in the tablet payload. See [test results](../releases/x540-lab-alpha10/host-tests.txt) and [component credits](../X540-Lab/SOURCES.md).
 
-Alpha 9 repeats the Alpha 8 small case with the same input bytes, nearest filter, origin, texelFetch shader, renderbuffer, GL calls and fence order. No pre-clear, extra source read, second draw or larger stage is added. Every texel must equal (x,y,x XOR y,255). After the single readback, CPU analysis counts mismatches, all-zero values, unchanged 0xa5 bytes in all channels, opaque pixels and alpha-only errors. A mismatch terminates the probe with the first differing coordinate. A timeout ends the stage without another wait. The transcript gate requires native renderer, descriptor marker, graphics submission, both fences, direct map, exact statistics and completion. A missing marker or invalid evidence after process success causes exit 65.
-
-## Offline verification
-
-The ARM64 descriptor test links real Mesa objects and compares all eight words against the original selection path using synthetic inputs. It checks the 56 to 42 change for 64×64 with one and seven allocated levels. It checks no change for a different PCI ID, R8, four samples and 256×256. This covers descriptor construction before address fixups. It cannot verify final hardware state.
-
-The host-only software control is excluded from the APK. It checks the reference pixels and injected first-pixel alpha loss, final-pixel error, all-zero image and timeout. ARM64 user-mode checks cover the ABI, synthetic identity, driver loading, invalid devices and transcript parsing. JVM and shell fixtures cover root guards, interrupted stages, failure lockout and scoped removal. See [offline output](../releases/x540-lab-alpha9/host-tests.txt).
-
-## Decision after a single run
-
-- With full evidence and exact pixels, retain the result as support for this narrow format choice. Validate a larger upload in a separate build before render-to-texture.
-- On a pixel error, collect the first failure and aggregate statistics. Check the actual descriptor marker and mip range first. Consider a separate control for source contents and fragment writes, then isolate RESOURCE_LEVEL, mip layout or visibility individually. No automatic alternate path runs.
-- On missing evidence, stop and investigate the last completed operation. On timeout or system instability, do not repeat the submission.
-
-Depth/stencil, blending, compute indexing and clears, sustained rendering, DRI3/GLX and OneLinux-FE presentation remain separate milestones. See [licenses and credits](../X540-Lab/SOURCES.md). New code is MIT licensed.
+If the tablet passes, move to a visible 3D application and Linux X11 experiment with separate rendering and presentation evidence. If it fails, save the first failure and preceding evidence. Do not retry.

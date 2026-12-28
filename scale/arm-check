@@ -23,11 +23,16 @@ test "$(printf '%s\n' "$v" GLIBC_2.39 | sort -V |tail -1)" = GLIBC_2.39
 for stage in texture; do
  sh "$D/X540-Lab/tests/fixture" "$stage" > fixture.log
  "${q[@]}" ubuntu/usr/bin/mawk -v stage="$stage" -f check.awk fixture.log
- sed 's/levels=1 last=0/levels=7 last=6/' fixture.log | "${q[@]}" ubuntu/usr/bin/mawk -v stage="$stage" -f check.awk
+ sed 's/levels=1 last=0/levels=9 last=8/' fixture.log | "${q[@]}" ubuntu/usr/bin/mawk -v stage="$stage" -f check.awk
  rc=0
  sed '/^ARIEL image /d' fixture.log | "${q[@]}" ubuntu/usr/bin/mawk -v stage="$stage" -f check.awk >negative-audit.log || rc=$?
  test "$rc" = 65
- echo "PASS ARM64 mawk accepts $stage evidence and rejects missing format"
+ for mutation in '/^PASS tile=15 /d' '/^BEGIN tile=7 /d' 's/BEGIN tile=4 x=0 y=64/BEGIN tile=4 x=0 y=0/' 's/format=42/format=56/'; do
+  rc=0
+  sed "$mutation" fixture.log | "${q[@]}" ubuntu/usr/bin/mawk -v stage="$stage" -f check.awk >negative-audit.log || rc=$?
+  test "$rc" = 65
+ done
+ echo "PASS ARM64 mawk accepts $stage evidence and rejects missing format, wrong format, gaps and stale coordinates"
 done
 rc=0
 timeout 15 "${q[@]}" ./sample /dev/null texture >negative.log 2>&1 || rc=$?

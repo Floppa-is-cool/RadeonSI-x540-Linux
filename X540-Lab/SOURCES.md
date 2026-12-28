@@ -1,3 +1,5 @@
+Alpha 10 extends the same image format selection to a 256×256 view in exp1.6 patch 0009. The offline 3D and X11 prototype uses the existing bridge session script. Its host-only program is excluded from the APK.
+
 Alpha 9 adds exp1.5 patch 0008 and a descriptor control to the exp1.4 series. The GFX11 image format comparison was informed by JimVulkan RadeonSI v2.3.0, src/amd/common/ac_gpu_info.c and ac_descriptors.c. Mesa 26.1.0 supplies the format tables. See ../scale/README.md for scope.
 
 # Version pins, provenance and component licenses

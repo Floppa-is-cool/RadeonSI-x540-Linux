@@ -1,0 +1,11 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+D=$(cd "$(dirname "$0")" && pwd)
+B=$(realpath "${1:?new working directory}")
+bash "$D/../exp1.5/prepare" "$B"
+cp "$D"/*.patch "$B/kit/patches/"
+sed -i 's/exp1\.5/exp1.6/g' "$B/kit/package" "$B/kit/scripts/remove"
+sed -i 's/Alpha 9 or tablet.py/Alpha 10/' "$B/kit/scripts/run"
+cat "$D/README.md" "$B/kit/REPORT.md" > "$B/report"
+mv "$B/report" "$B/kit/REPORT.md"

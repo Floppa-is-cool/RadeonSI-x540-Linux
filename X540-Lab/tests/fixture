@@ -16,19 +16,26 @@ case "$1" in
 ELIGIBILITY failures=0
 GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49, simulated)
 PASS GLSL 330 sampler
-BEGIN image texture size=64
+BEGIN image texture size=256
 FENCE upload result=0x911a
-BEGIN tile=0 x=0 y=0
-ARIEL image RGBA8 64x64 format=42 original=56 levels=1 last=0
-ARIEL CB0 linear=1 dcc=0 info=mock
-ARIEL submit ip=0 bos=6 result=0
-FENCE sample result=0x911c
-BEGIN glReadPixels
-ARIEL map linear=1 staging=0 stride=256 format=PIPE_FORMAT_R8G8B8A8_UNORM box=64x64
-STATS pixels=4096 mismatch=0 zero=0 sentinel=0 opaque=4096 alpha_only=0
-PASS image texture size=64 pixels=4096
-PASS texture complete
 END
+ i=0
+ while [ "$i" -lt 16 ]; do
+  echo "BEGIN tile=$i x=$((i%4*64)) y=$((i/4*64))"
+  if [ "$i" = 0 ]; then
+   echo 'ARIEL image RGBA8 256x256 format=42 original=56 levels=1 last=0'
+   echo 'ARIEL CB0 linear=1 dcc=0 info=mock'
+  fi
+  echo 'ARIEL submit ip=0 bos=6 result=0'
+  echo 'FENCE sample result=0x911c'
+  echo 'BEGIN glReadPixels'
+  echo 'ARIEL map linear=1 staging=0 stride=256 format=PIPE_FORMAT_R8G8B8A8_UNORM box=64x64'
+  echo 'STATS pixels=4096 mismatch=0 zero=0 sentinel=0 opaque=4096 alpha_only=0'
+  echo "PASS tile=$i pixels=4096"
+  i=$((i+1))
+ done
+ echo 'PASS image texture size=256 pixels=65536'
+ echo 'PASS texture complete'
  ;;
  *) exit 2;;
 esac

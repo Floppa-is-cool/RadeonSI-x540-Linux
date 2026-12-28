@@ -4,7 +4,7 @@ import os,subprocess,tempfile,hashlib,tarfile,io,zipfile,shlex
 from pathlib import Path
 assert os.geteuid()!=0,'Run host tests without root'
 build=Path('build')
-apk=zipfile.ZipFile(build/'X540-Lab-alpha9.apk')
+apk=zipfile.ZipFile(build/'X540-Lab-alpha10.apk')
 bundle=apk.read('assets/bundle.tar')
 shell=apk.read('assets/root.sh').decode()
 assert shell==(build/'assets/root.sh').read_text() and '@BUNDLE@' not in shell

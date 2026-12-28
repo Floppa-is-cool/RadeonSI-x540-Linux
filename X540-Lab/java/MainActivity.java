@@ -15,9 +15,9 @@ public final class MainActivity extends Activity {
         MUTED=0xffadc0d3,FAINT=0xff849bb2,MINT=0xff64e2cb,DARK=0xff0e3639,GOLD=0xffffc786,
         RED=0xffff9a96,FAIL=0xff44272e,BLUE=0xff93bff7;
     private static final int MATCH=-1, WRAP=-2;
-    private static final String[] TITLES={"Device info","Buffers & sync","Texture format"};
+    private static final String[] TITLES={"Device info","Buffers & sync","Large texture"};
     private static final String[] DETAILS={"SGPU identity, memory and firmware","GTT USWC, PRIME and GPU copy",
-        "64×64 RGBA8 sampler and pixel check"};
+        "16 regions, one 256×256 texture"};
     private final TextView[] badges=new TextView[3],indices=new TextView[3];
     private Session s;
     private TextView status,count,console,device,logState;
@@ -85,8 +85,8 @@ public final class MainActivity extends Activity {
         LinearLayout head=box(0);ImageView chip=new ImageView(this);chip.setImageResource(R.drawable.chip);
         add(head,chip,dp(46),dp(46),0,0);
         LinearLayout name=box(1);name.setPadding(dp(13),0,0,0);
-        put(name,text("X540 Lab",25,INK,true),0);put(name,text("RadeonSI  /  exp1.5",13,MUTED,false),0);
-        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  09",GOLD,0xff392f26),WRAP,WRAP,0,0);
+        put(name,text("X540 Lab",25,INK,true),0);put(name,text("RadeonSI  /  exp1.6",13,MUTED,false),0);
+        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  10",GOLD,0xff392f26),WRAP,WRAP,0,0);
         put(main,head,0);
         LinearLayout hw=box(0);
         device=text("",14,INK,true);add(hw,device,0,WRAP,0,1);
@@ -155,7 +155,7 @@ public final class MainActivity extends Activity {
             s.busy?"Running "+s.action+"… Keep the app open.":s.status());
         boolean ready=supported&&!s.busy&&!stopped&&n<3;
         run.setText(!supported?"Unsupported device":s.busy?"Working…":stopped?"Session stopped":
-                n==3?"Checks complete":new String[]{"Run device info","Test buffers","Test texture format"}[n]);
+                n==3?"Checks complete":new String[]{"Run device info","Test buffers","Test large texture"}[n]);
         run.setTextColor(ready?BG:MUTED);run.setBackground(shape(ready?MINT:LINE,14));
         enable(run,ready);
         enable(save,s.hasLog());enable(logs,s.exists()&&!s.busy);enable(clean,s.exists()&&!s.busy);
@@ -175,7 +175,7 @@ public final class MainActivity extends Activity {
         String[] messages={
             "Allow temporary root to unpack a private Ubuntu environment under /data/local/tmp and query renderD"+node+". This stage does not draw. Save work before starting.",
             "First GPU submission. Copy four bytes on the graphics ring and check the fence and memory. Android may freeze or reboot. Save work and review the info log first.",
-            "Use an experimental image descriptor for one 64×64 texture draw. Check all 4,096 pixels. A GPU fault may freeze or reboot Android. Continue only after a clean buffer test."};
+            "Sample a 256×256 texture in 16 steps. Each step waits for the GPU and checks 4,096 pixels before continuing. A GPU fault may freeze or reboot Android. Continue only after a clean buffer test."};
         new AlertDialog.Builder(this).setTitle(TITLES[i]).setMessage(messages[i]+"\n\nOnly this check will run.")
             .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->start(LabProtocol.STAGES[i])).show();
     }

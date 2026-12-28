@@ -1,0 +1,37 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -eo pipefail
+D=$(cd "$(dirname "$0")/.." && pwd)
+cd "$1"
+source ./env
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+gcc -Wall -Wextra -Werror -O1 -I"$2/include" -idirafter sys/usr/include "$D/scene/control.c" -l:libEGL.so.1 -l:libGL.so.1 -l:libX11.so.6 -o "$T/present"
+ln -s "$(command -v Xvfb)" "$T/Xvfb"
+ln -s /usr/share/X11/xkb "$T/xkb"
+export LIBGL_ALWAYS_SOFTWARE=1 MESA_SHADER_CACHE_DISABLE=true
+cd "$T"
+for test in positive INJECT_DEPTH INJECT_X11; do
+ mkdir "$test"
+ (
+  cd "$test"
+  rc=0
+  env "$test=1" timeout 20 bash "$D/bridge/session" "$T" >log 2>&1 || rc=$?
+  if [ "$test" = positive ]; then
+   tail -25 log
+   test "$rc" = 0
+   test "$(grep -c '^PASS host' log)" = 8
+  else
+   test "$rc" = 1
+   if [ "$test" = INJECT_DEPTH ]; then
+    grep -q '^FAIL depth frame=0' log
+    if grep -q '^PASS host' log; then exit 1; fi
+   else
+    grep -q '^FAIL X11 frame=0 xy=383,383' log
+    grep -q '^PASS host depth frame=0' log
+   fi
+   if grep -q 'frame=1' log; then exit 1; fi
+   echo "PASS stop host $test"
+  fi
+ )
+done

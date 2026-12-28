@@ -16,16 +16,19 @@ BEGIN { if(stage!="texture")reject("stage") }
     step(1)
 }
 /^PASS GLSL 330 sampler$/ { step(2) }
-/^BEGIN image / { if($0!="BEGIN image texture size=64")reject("image"); step(3) }
+/^BEGIN image / { if($0!="BEGIN image texture size=256")reject("image"); step(3) }
 /^FENCE / {
     if(NF!=3 || $3 !~ /^result=0x911[ac]$/)reject("fence")
     if($2=="upload")step(4)
     else if($2=="sample")step(7)
     else reject("unknown fence")
 }
-/^BEGIN tile=/ { if($0!="BEGIN tile=0 x=0 y=0")reject("tile"); step(5) }
+/^BEGIN tile=/ {
+    if(tile>=16 || $0!="BEGIN tile=" (tile+0) " x=" (tile%4*64) " y=" (int(tile/4)*64))reject("tile")
+    step(5)
+}
 /^ARIEL image / {
-    if(pos<4 || pos>6 || $0 !~ /^ARIEL image RGBA8 64x64 format=42 original=56 levels=[1-7] last=[0-6]$/)reject("format")
+    if(pos<4 || pos>6 || $0 !~ /^ARIEL image RGBA8 256x256 format=42 original=56 levels=[1-9] last=[0-8]$/)reject("format")
     if(substr($8,6)+0 >= substr($7,8)+0)reject("mip range")
     descriptor=1
 }
@@ -46,6 +49,15 @@ BEGIN { if(stage!="texture")reject("stage") }
     if($0!="STATS pixels=4096 mismatch=0 zero=0 sentinel=0 opaque=4096 alpha_only=0")reject("pixels")
     step(10)
 }
-/^PASS image / { if($0!="PASS image texture size=64 pixels=4096")reject("image completion"); step(11) }
-/^PASS texture complete$/ { step(12) }
-END { if(bad || pos!=13)exit 65 }
+/^PASS tile=/ {
+    if($0!="PASS tile=" (tile+0) " pixels=4096")reject("tile completion")
+    step(11)
+    tile++
+    if(tile<16)pos=5
+}
+/^PASS image / {
+    if(tile!=16 || $0!="PASS image texture size=256 pixels=65536")reject("image completion")
+    step(12)
+}
+/^PASS texture complete$/ { step(13) }
+END { if(bad || pos!=14)exit 65 }
