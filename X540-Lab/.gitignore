@@ -1,0 +1,8 @@
+/build/
+/inputs/
+*.jks
+*.p12
+validation/testkit/provider
+validation/testkit/mount-private
+validation/testkit/checksums.txt
+validation/testkit/payload.tar.gz

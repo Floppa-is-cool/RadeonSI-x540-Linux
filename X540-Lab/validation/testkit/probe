@@ -1,0 +1,19 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Invoked from validate under a clean environment with a stage timeout.
+set -eu
+base=$PWD/x540
+export LD_LIBRARY_PATH="$base/lib" LIBGL_DRIVERS_PATH="$base/lib/dri" GBM_BACKENDS_PATH="$base/lib/gbm"
+export GBM_BACKEND=dri MESA_LOADER_DRIVER_OVERRIDE=radeonsi X540_EXPERIMENTAL=1 MESA_SHADER_CACHE_DISABLE=true
+export mesa_glthread=false GALLIUM_THREAD=0
+export EGL_LOG_LEVEL=debug LIBGL_DEBUG=verbose
+case "$1" in
+ info|buffers) exec "$base/bin/device" "$1" "$X540_NODE";;
+ x11) ./provider "$X540_NODE";;
+ offscreen|threads) ;;
+ *) exit 2;;
+esac
+"$base/bin/device" eligible "$X540_NODE"
+if [ "$1" = threads ]; then exec "$base/bin/render" "$X540_NODE" threads; fi
+if [ "$1" = x11 ]; then exec "$base/bin/render" x11; fi
+exec "$base/bin/render" "$X540_NODE"

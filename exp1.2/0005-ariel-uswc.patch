@@ -1,0 +1,199 @@
+--- a/src/amd/common/ac_gpu_info.c
++++ b/src/amd/common/ac_gpu_info.c
+@@ -1447,28 +1447,17 @@
+                  device_info.chip_rev, device_info.external_rev, amdinfo.gb_addr_cfg);
+          return AC_QUERY_GPU_INFO_FAIL;
+       }
+-      /* SGPU bit 3 means NON_IOCOHERENT. Mesa has no explicit cache
+-       * maintenance path here. Never infer texture conformance from it. */
+-      if (device_info.ids_flags & 8) {
+-         fprintf(stderr, "SGPU: non-coherent DMA requires cache maintenance\n");
++      /* Raw SGPU flags: TMZ | NON_IOCOHERENT. Do not feed bit 3 to
++       * desktop capability detection. The direct winsys verifies USWC. */
++      if (device_info.ids_flags != 0xc || device_info.chip_rev != 0x02300100 ||
++          device_info.num_shader_engines != 1 || device_info.num_shader_arrays_per_engine != 1 ||
++          device_info.cu_active_number != 4 || device_info.cu_bitmap[0][0] != 15 ||
++          device_info.num_rb_pipes != 1 || device_info.enabled_rb_pipes_mask != 1 ||
++          device_info.num_tcc_blocks != 1) {
++         fprintf(stderr, "SGPU: unverified ARIEL topology or DMA flags\n");
+          return AC_QUERY_GPU_INFO_FAIL;
+       }
+-      if (!device_info.num_shader_engines || device_info.num_shader_engines > 4 ||
+-          !device_info.num_shader_arrays_per_engine || device_info.num_shader_arrays_per_engine > 2 ||
+-          !device_info.enabled_rb_pipes_mask) {
+-         fprintf(stderr, "SGPU: invalid SE, SA or render backend topology\n");
+-         return AC_QUERY_GPU_INFO_FAIL;
+-      }
+-      unsigned active = 0;
+-      for (unsigned i = 0; i < device_info.num_shader_engines; i++)
+-         for (unsigned j = 0; j < device_info.num_shader_arrays_per_engine; j++)
+-            active += util_bitcount(device_info.cu_bitmap[i][j]);
+-      if (!active) {
+-         fprintf(stderr, "SGPU: missing CU bitmap\n");
+-         return AC_QUERY_GPU_INFO_FAIL;
+-      }
+-      /* SGPU reports no FUSION bit and provides only a GTT heap. */
+-      device_info.ids_flags |= AMDGPU_IDS_FLAGS_FUSION;
++      device_info.ids_flags = AMDGPU_IDS_FLAGS_FUSION;
+    } else if (info->drm_minor < 54) {
+       fprintf(stderr, "amdgpu: DRM 3.54 or later required on this GPU.\n");
+       return AC_QUERY_GPU_INFO_FAIL;
+@@ -1574,8 +1563,11 @@
+       return AC_QUERY_GPU_INFO_FAIL;
+    }
+ 
+-   if (mgfx && !meminfo.gtt.total_heap_size) {
+-      fprintf(stderr, "SGPU: MEMORY returned an empty GTT heap\n");
++   if (mgfx && (meminfo.vram.total_heap_size || !meminfo.gtt.total_heap_size ||
++                meminfo.gtt.usable_heap_size > meminfo.gtt.total_heap_size ||
++                meminfo.gtt.max_allocation > meminfo.gtt.usable_heap_size ||
++                meminfo.gtt.max_allocation < 4096)) {
++      fprintf(stderr, "SGPU: invalid unified GTT heap\n");
+       return AC_QUERY_GPU_INFO_FAIL;
+    }
+ 
+@@ -1603,6 +1595,8 @@
+    ac_fill_tiling_info(info, &amdinfo);
+ 
+    ac_fill_feature_info(info, &device_info);
++   if (mgfx)
++      info->has_userptr = false;
+    /* Desktop shadow ranges and CLEAR_STATE do not describe the M2 map. */
+    info->has_kernelq_reg_shadowing = false;
+    info->has_clear_state = false;
+--- a/src/gallium/drivers/radeonsi/si_shader_binary.c
++++ b/src/gallium/drivers/radeonsi/si_shader_binary.c
+@@ -323,6 +323,8 @@
+       r = upload_binary_raw(sscreen, shader, scratch_va, dma_upload, bo_offset);
+    }
+ 
++   /* A shader compiler worker can be the producer of these WC stores. */
++   __asm__ volatile("dsb sy" ::: "memory");
+    shader->config.lds_size = si_calculate_needed_lds_size(sscreen->info.gfx_level, shader);
+ 
+    return r;
+--- a/src/gallium/winsys/amdgpu/drm/amdgpu_bo.c
++++ b/src/gallium/winsys/amdgpu/drm/amdgpu_bo.c
+@@ -608,6 +608,12 @@
+       bo->b.type = AMDGPU_BO_REAL;
+    }
+ 
++   if (aws->info.family_id == FAMILY_MGFX) {
++      if (!(initial_domain & RADEON_DOMAIN_VRAM_GTT))
++         goto error_bo_alloc;
++      initial_domain = RADEON_DOMAIN_GTT;
++      flags |= RADEON_FLAG_GTT_WC;
++   }
+    request.alloc_size = size;
+    request.phys_alignment = alignment;
+ 
+@@ -675,8 +681,6 @@
+    if (aws->info.family_id == FAMILY_MGFX) {
+       /* sgpu/amdgpu_gem.c rejects DISCARDABLE and requires GTT. */
+       request.flags &= ~AMDGPU_GEM_CREATE_DISCARDABLE;
+-      if (request.preferred_heap & AMDGPU_GEM_DOMAIN_VRAM)
+-         request.preferred_heap = AMDGPU_GEM_DOMAIN_GTT;
+    }
+ 
+    r = ac_drm_bo_alloc(aws->dev, &request, &buf_handle);
+@@ -692,6 +696,16 @@
+    uint32_t kms_handle = 0;
+    ac_drm_bo_export(aws->dev, buf_handle, amdgpu_bo_handle_type_kms, &kms_handle);
+ 
++   if (aws->info.family_id == FAMILY_MGFX) {
++      struct amdgpu_bo_info actual = {0};
++      if (ac_drm_bo_query_info(aws->dev, kms_handle, &actual) ||
++          actual.preferred_heap != AMDGPU_GEM_DOMAIN_GTT ||
++          !(actual.alloc_flags & AMDGPU_GEM_CREATE_CPU_GTT_USWC)) {
++         mesa_loge("SGPU: could not verify GTT USWC allocation");
++         goto error_va_alloc;
++      }
++   }
++
+    if (initial_domain & RADEON_DOMAIN_VRAM_GTT && !(flags & RADEON_FLAG_NO_VMA)) {
+       unsigned va_gap_size = aws->check_vm ? MAX2(4 * alignment, 64 * 1024) : 0;
+ 
+@@ -1634,7 +1648,9 @@
+ 
+    /* Get initial domains. */
+    r = ac_drm_bo_query_info(aws->dev, kms_handle, &info);
+-   if (r)
++   if (r || (aws->info.family_id == FAMILY_MGFX &&
++             (info.preferred_heap != AMDGPU_GEM_DOMAIN_GTT ||
++              !(info.alloc_flags & AMDGPU_GEM_CREATE_CPU_GTT_USWC))))
+       goto error;
+ 
+    r = ac_drm_va_range_alloc(aws->dev, amdgpu_gpu_va_range_general,
+@@ -1820,6 +1836,8 @@
+     struct amdgpu_bo_real *bo;
+     uint64_t va;
+     amdgpu_va_handle va_handle;
++    if (aws->info.family_id == FAMILY_MGFX)
++        return NULL; /* External cached pointers cannot meet the WC contract. */
+     /* Avoid failure when the size is not page aligned */
+     uint64_t aligned_size = align64(size, aws->info.gart_page_size);
+ 
+--- a/src/gallium/winsys/amdgpu/drm/amdgpu_cs.cpp
++++ b/src/gallium/winsys/amdgpu/drm/amdgpu_cs.cpp
+@@ -7,6 +7,7 @@
+  */
+ 
+ #include "amdgpu_cs.h"
++#include "addrlib/src/amdgpu_asic_addr.h"
+ #include "util/detect_os.h"
+ #include "util/log.h"
+ #include "amdgpu_winsys.h"
+@@ -238,6 +239,8 @@
+                               abs_timeout, 0, NULL))
+       return false;
+ 
++   if (afence->aws->info.family_id == FAMILY_MGFX)
++      __asm__ volatile("dmb osh" ::: "memory");
+    afence->signalled = true;
+    return true;
+ }
+@@ -312,6 +315,8 @@
+    alloc_buffer.phys_alignment = ctx->aws->info.gart_page_size;
+    alloc_buffer.preferred_heap = AMDGPU_GEM_DOMAIN_GTT;
+ 
++   if (ctx->aws->info.family_id == FAMILY_MGFX)
++      alloc_buffer.flags |= AMDGPU_GEM_CREATE_CPU_GTT_USWC;
+    r = ac_drm_bo_alloc(dev, &alloc_buffer, &buf_handle);
+    if (r) {
+       mesa_loge("amdgpu: amdgpu_bo_alloc failed. (%i)\n", r);
+@@ -388,6 +393,10 @@
+    uint64_t va;
+    int r;
+ 
++   /* Do not submit a reset probe on the experimental tablet. */
++   if (ctx->aws->info.family_id == FAMILY_MGFX)
++      return -EIO;
++
+    /* Older amdgpu doesn't report if the reset is complete or not. Detect
+     * it by submitting a no-op job. If it reports an error, then assume
+     * that the reset is not complete.
+@@ -558,6 +567,8 @@
+ 
+ static bool amdgpu_cs_has_user_fence(struct amdgpu_cs *acs)
+ {
++   if (acs->aws->info.family_id == FAMILY_MGFX)
++      return false; /* Always wait on kernel syncobjs, never poll a mapped fence. */
+    return acs->ip_type == AMD_IP_GFX ||
+           acs->ip_type == AMD_IP_COMPUTE ||
+           acs->ip_type == AMD_IP_SDMA;
+@@ -2336,7 +2347,14 @@
+       csc_current = amdgpu_csc_get_current(acs);
+       struct amdgpu_cs_context *csc_submitted = amdgpu_csc_get_submitted(acs);
+ 
+-      if (aws->info.userq_ip_mask & BITFIELD_BIT(acs->ip_type)) {
++      if (aws->info.family_id == FAMILY_MGFX) {
++         /* Order WC stores on the producer and submit the IB here. */
++         __asm__ volatile("dsb sy" ::: "memory");
++         if (acs->uses_alt_fence)
++            amdgpu_cs_submit_ib<KERNELQ_ALT_FENCE>(acs, NULL, 0);
++         else
++            amdgpu_cs_submit_ib<KERNELQ>(acs, NULL, 0);
++      } else if (aws->info.userq_ip_mask & BITFIELD_BIT(acs->ip_type)) {
+          util_queue_add_job(&aws->cs_queue, acs, &acs->flush_completed,
+                             amdgpu_cs_submit_ib<USERQ>, NULL, 0);
+       } else {

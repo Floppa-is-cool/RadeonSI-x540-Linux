@@ -1,0 +1,20 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+D=$(cd "$(dirname "$0")" && pwd)
+B=$(realpath "${1:?new working directory}")
+mkdir -p "$B/kit"
+K=$B/kit
+(cd "$D/../exp1.1" && sha256sum --quiet -c SHA256SUMS)
+cp -a "$D"/../exp1.1/noble-kit/. "$K/"
+cp "$D"/*.patch "$K/patches/"
+cp "$D"/*.c "$K/tests/"
+cp -r "$D/evidence" "$K/"
+sed -i 's/exp1\.1/exp1.2/g' "$K/package" "$K/scripts/remove"
+sed -i '/VAL(DRM_IOCTL_AMDGPU_GEM_CREATE);/a\ VAL(DRM_IOCTL_AMDGPU_GEM_OP);VAL(AMDGPU_GEM_OP_GET_GEM_CREATE_INFO);VAL(AMDGPU_GEM_CREATE_CPU_GTT_USWC);' "$K/tests/abi.c"
+cat > "$K/scripts/run" <<'END'
+#!/bin/sh
+echo 'Use X540 Lab Alpha 3 or tablet.py for staged validation.' >&2
+exit 2
+END
+cp "$D/README.md" "$K/REPORT.md"

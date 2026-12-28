@@ -1,0 +1,33 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+cd "$(dirname "$0")"
+sdk=${ANDROID_HOME:-../../android-tools}
+tools=${BUILD_TOOLS:-$sdk/build-tools/35.0.0}
+platform=${ANDROID_JAR:-$sdk/platforms/android-35/android.jar}
+if [ ! -x "$tools/aapt2" ]; then tools=$sdk/android-15;fi
+if [ ! -f "$platform" ]; then platform=$sdk/android-35/android.jar;fi
+test -x "$tools/aapt2" && test -s "$platform" || { echo "Android SDK 35 required";exit 2; }
+export LC_ALL=C.UTF-8
+mkdir -p build
+work=$(mktemp -d build/compile.XXXXXXXX)
+mkdir -p "$work"/{classes,gen,dex}
+python3 inputs.py "${1:-inputs/ubuntu-base-24.04.5-base-arm64.tar.gz}" "${2:-inputs/X540-validation-alpha.zip}"
+"$tools/aapt2" compile --dir res -o "$work/res.zip"
+"$tools/aapt2" link --rename-manifest-package org.onelinux.x540lab.alpha3 -I "$platform" --manifest AndroidManifest.xml --java "$work/gen" -A build/assets -0 tar -o "$work/app.apk" "$work/res.zip"
+java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform:$tools/core-lambda-stubs.jar" -d "$work/classes" java/*.java "$work"/gen/org/onelinux/x540lab/R.java
+"$tools/d8" --release --min-api 29 --lib "$platform" --output "$work/dex" "$work"/classes/org/onelinux/x540lab/*.class
+zip -qj "$work/app.apk" "$work/dex/classes.dex"
+"$tools/zipalign" -f -p 4 "$work/app.apk" "$work/aligned.apk"
+umask 077
+keystore=${LAB_KEYSTORE:-build/local.p12}
+if [ ! -f "$keystore" ];then
+ if [ -z "${LAB_PASSWORD:-}" ]; then openssl rand -hex 24 > build/local.password; export LAB_PASSWORD=$(cat build/local.password);fi
+ keytool -genkeypair -keystore "$keystore" -storepass:env LAB_PASSWORD -alias lab -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=X540 Lab private alpha'
+fi
+if [ -z "${LAB_PASSWORD:-}" ];then export LAB_PASSWORD=$(cat build/local.password);fi
+apk=build/X540-Lab-alpha3.apk
+"$tools/apksigner" sign --ks "$keystore" --ks-pass env:LAB_PASSWORD --v4-signing-enabled false --out "$apk" "$work/aligned.apk"
+"$tools/apksigner" verify --verbose --print-certs "$apk"
+"$tools/zipalign" -c -p 4 "$apk"
+sha256sum "$apk"

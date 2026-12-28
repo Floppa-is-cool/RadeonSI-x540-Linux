@@ -1,0 +1,23 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Run in a completed build directory with a private test Xvfb.
+set -eo pipefail
+D=$(cd "$(dirname "$0")" && pwd)
+source ./env
+v=$(mktemp -d)
+trap 'if [[ -n $pid ]]; then kill "$pid" || true; fi' EXIT
+Xvfb -displayfd 1 -screen 0 2304x1440x24 -nolisten tcp -noreset -fbdir "$v" >"$v/display" &
+pid=$!
+sleep 1
+test -s "$v/display"
+export DISPLAY=:$(cat "$v/display")
+rc=0
+qemu-aarch64 -L sys -E LD_LIBRARY_PATH="$PWD/pkg/opt/x540/lib" "$D/testkit/provider" /dev/null || rc=$?
+test "$rc" = 78
+echo "PASS Xvfb denied before GLX (exit $rc)"
+if test -n "$1"; then
+ xsetroot -solid '#2365af'
+ chmod 600 "$v/Xvfb_screen0"
+ qemu-aarch64 "$1/out/frames-arm64" "$v/Xvfb_screen0" "$v/fb.bin" once
+ python3 "$1/gpu/check-frame.py" "$v/Xvfb_screen0" "$v/fb.bin"
+fi

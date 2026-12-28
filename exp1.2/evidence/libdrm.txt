@@ -1,0 +1,38 @@
+DRM_IOCTL_AMDGPU_INFO 40206445
+DRM_IOCTL_AMDGPU_CTX c0106442
+DRM_IOCTL_AMDGPU_GEM_CREATE c0206440
+DRM_IOCTL_AMDGPU_GEM_OP c0106450
+AMDGPU_GEM_OP_GET_GEM_CREATE_INFO 0
+AMDGPU_GEM_CREATE_CPU_GTT_USWC 4
+DRM_IOCTL_AMDGPU_GEM_MMAP c0086441
+DRM_IOCTL_AMDGPU_GEM_VA 40286448
+DRM_IOCTL_AMDGPU_CS c0186444
+DRM_IOCTL_AMDGPU_BO_LIST c0186443
+DRM_IOCTL_AMDGPU_GEM_METADATA c1206446
+DRM_IOCTL_AMDGPU_GEM_WAIT_IDLE c0106447
+DRM_IOCTL_AMDGPU_WAIT_CS c0206449
+AMDGPU_INFO_HW_IP_INFO 2
+AMDGPU_INFO_FW_VERSION e
+AMDGPU_INFO_DEV_INFO 16
+AMDGPU_INFO_MEMORY 19
+AMDGPU_INFO_ACCEL_WORKING 0
+AMDGPU_INFO_READ_MMR_REG 15
+AMDGPU_INFO_VRAM_GTT 14
+AMDGPU_CHUNK_ID_IB 1
+AMDGPU_CHUNK_ID_FENCE 2
+AMDGPU_CHUNK_ID_BO_HANDLES 6
+AMDGPU_CHUNK_ID_SYNCOBJ_IN 4
+AMDGPU_CHUNK_ID_SYNCOBJ_OUT 5
+AMDGPU_CHUNK_ID_SYNCOBJ_TIMELINE_WAIT 8
+AMDGPU_CHUNK_ID_SYNCOBJ_TIMELINE_SIGNAL 9
+sizeof(struct drm_amdgpu_info_hw_ip) 20
+sizeof(struct drm_amdgpu_memory_info) 60
+sizeof(struct drm_amdgpu_cs_chunk_ib) 20
+offsetof(struct drm_amdgpu_info_device,family) 10
+offsetof(struct drm_amdgpu_info_device,cu_bitmap) 38
+offsetof(struct drm_amdgpu_info_device,ids_flags) 88
+offsetof(struct drm_amdgpu_info_device,virtual_address_offset) 90
+offsetof(struct drm_amdgpu_info_device,high_va_max) 158
+offsetof(struct drm_amdgpu_info_device,num_tcc_blocks) fc
+offsetof(struct drm_amdgpu_info_device,tcc_disabled_mask) 168
+sizeof(struct drm_amdgpu_info_device) 1b8

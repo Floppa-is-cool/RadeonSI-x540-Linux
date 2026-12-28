@@ -1,0 +1,13 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+D=$(cd "$(dirname "$0")" && pwd)
+B=$(realpath "${1:?completed exp1.2 build}")
+L=$D/../X540-Lab
+bash "$L/validation/package-kit" "$B"
+unzip -p "$D/../releases/x540-lab-alpha2/X540-Lab-alpha2.apk" assets/bundle.tar | tar -xOf - base.gz > "$B/base.gz"
+export LAB_MANIFEST=$(sha256sum "$B/pkg/opt/x540/SHA256SUMS" | cut -d' ' -f1)
+export LAB_PAYLOAD=$(sha256sum "$L/validation/testkit/payload.tar.gz" | cut -d' ' -f1)
+bash "$L/build-apk" "$B/base.gz" "$B/X540-validation-alpha.zip"
+bash "$L/test"
+python3 "$L/validation/test-runner.py"

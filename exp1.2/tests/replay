@@ -1,0 +1,16 @@
+#!/bin/bash
+set -eo pipefail
+D=$(cd "$(dirname "$0")" && pwd)
+cd "$1"
+source ./env
+aarch64-linux-gnu-gcc-14 --sysroot="$PWD/sys" -shared -fPIC -Isys/usr/include/libdrm "$D/mock.c" -o mock-info.so
+q=(qemu-aarch64 -L sys -E LD_PRELOAD="$PWD/mock-info.so" pkg/opt/x540/bin/device)
+"${q[@]}" info /dev/dri/renderD128 >good.log
+grep -Fx 'ELIGIBILITY failures=0' good.log
+rc=0
+BAD=1 "${q[@]}" eligible /dev/dri/renderD128 >bad.log || rc=$?
+test "$rc" = 1
+grep -Fx 'ACCEL_WORKING=0' bad.log
+grep -Fx 'ELIGIBILITY failures=3' bad.log
+grep '^INELIGIBLE ' bad.log
+echo 'PASS synthetic info only. ACCEL, TCC and DMA failures independently reported.'

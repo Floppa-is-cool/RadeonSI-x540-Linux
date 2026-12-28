@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+mkdir -p build/test
+java -m jdk.compiler/com.sun.tools.javac.Main -d build/test java/LabProtocol.java tests/ProtocolTest.java
+java -cp build/test org.onelinux.x540lab.ProtocolTest
+python3 -u tests/simulate.py
+python3 -u tests/controller.py

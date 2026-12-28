@@ -1,0 +1,30 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# From the driver checkout, pass a completed cross build and an extracted Ubuntu Base directory.
+set -eo pipefail
+D=$(cd "$(dirname "$0")" && pwd)
+B=$(realpath "$1")
+lib=$(realpath "$2")/usr/lib/aarch64-linux-gnu
+cd "$B"
+source ./env
+test "$(id -u)" != 0
+aarch64-linux-gnu-gcc-14 --sysroot="$B/sys" -shared -fPIC -Wall -Wextra -Werror "$D/mock-mount.c" -o "$B/mock-mount.so"
+for scenario in 0 1 2 3 6 7 12 15 writable; do
+ rc=0
+ opts=(-E "MOCK_BUSY=$scenario")
+ if [ "$scenario" = writable ];then opts+=(-E MOCK_WRITABLE=yes);fi
+ qemu-aarch64 "${opts[@]}" "$lib/ld-linux-aarch64.so.1" --library-path "$lib" --preload "$B/mock-mount.so" "$D/testkit/mount-private" /dev/dri/renderD128 :0 /fixture/X0 /fixture/cookie > "mount-$scenario.log" 2>&1 || rc=$?
+ if [ "$scenario" = 0 ];then
+  test "$rc" = 0
+  grep -Fxq 'OK tmp/x540.auth read-only' "mount-$scenario.log"
+  echo "PASS all mount calls including optional X11 and cookie"
+ else
+  test "$rc" = 74
+  case "$scenario" in
+   writable) grep -F 'STOP read-only check proc' "mount-$scenario.log";;
+   1) grep -F 'STOP bind proc errno=16' "mount-$scenario.log";;
+   2) grep -F 'STOP read-only bind remount proc errno=16' "mount-$scenario.log";;
+   *) grep -F 'errno=16' "mount-$scenario.log";;
+  esac
+ fi
+done
