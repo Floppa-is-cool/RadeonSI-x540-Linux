@@ -8,7 +8,7 @@ base=$(pwd -P)
 export PATH=/usr/bin:/bin LC_ALL=C
 unset LD_LIBRARY_PATH LD_PRELOAD
 mode=${1:-info}
-case "$mode" in info|buffers|offscreen|threads|x11) ;; *) echo 'Usage: ./validate info|buffers|offscreen|threads|x11' >&2; exit 2;; esac
+case "$mode" in info|buffers|offscreen|threads|bridge|x11) ;; *) echo 'Usage: ./validate info|buffers|offscreen|threads|bridge|x11' >&2; exit 2;; esac
 mkdir -p logs
 exec 8>logs/.lock
 flock -n 8 || { echo "A test is already running. No retry." >&2; exit 75; }
@@ -41,7 +41,7 @@ else
   readlink -f "/sys/class/drm/${node##*/}/device/driver" || :
  } > logs/environment.txt 2>&1
 fi
-for stage in info buffers offscreen threads x11; do
+for stage in info buffers offscreen threads bridge x11; do
  if [ -e "logs/$stage.start" ]; then
   [ -f "logs/$stage.exit" ] || die "Interrupted $stage. No retry. Collect logs."
   rc=$(cat "logs/$stage.exit")
@@ -76,6 +76,9 @@ for stage in info buffers offscreen threads x11; do
     grep -Fxq 'PASS GFX COPY_DATA fence and guarded readback' "$log" || rc=65
     grep -Fq 'OK amdgpu_device_deinitialize(dev)' "$log" || rc=65
     if [ "$stage" = buffers ]; then grep -Fq 'OK amdgpu_cs_ctx_free(ctx)' "$log" || rc=65; fi;;
+   bridge)
+    grep -Fxq "PASS XGetImage 3317760 pixels" "$log" && grep -Fxq "PASS X4FB 3317760 pixels" "$log" &&
+      grep -Eq "^FRAME [RGMC]{2560}$" "$log" || rc=65;;
    offscreen|threads|x11)
     grep -Fq 'GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49' "$log" &&
     grep -Fq 'GLSL 330 compiled and linked' "$log" &&
@@ -96,7 +99,7 @@ for stage in info buffers offscreen threads x11; do
      [ "$(grep -c '^ARIEL map linear=1 staging=0 stride=.* box=64x64$' "$log" || :)" -ge 3 ] || rc=65
      if grep -Eq '^ARIEL map (linear=0|linear=1 staging=1)' "$log"; then rc=65; fi
     fi
-    if [ "$stage" = threads ]; then grep -Fxq 'PASS worker UBO and two-axis readback' "$log" || rc=65; fi
+    if [ "$stage" = threads ]; then grep -Fxq "PASS captured worker RGBA" "$log" && grep -Fxq 'PASS worker UBO and two-axis readback' "$log" || rc=65; fi
     if [ "$stage" = x11 ]; then grep -Fq "DRI3 provider matched $node " "$log" && grep -Fxq 'GLX swap and XGetImage verified' "$log" || rc=65; fi;;
   esac
  fi

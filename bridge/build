@@ -1,0 +1,34 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -eo pipefail
+D=$(cd "$(dirname "$0")" && pwd)
+cd "$1"
+B=$PWD
+source ./env
+cache=$BRIDGE_CACHE
+[ -n "$cache" ] || cache=$B/bridge-debs
+mkdir -p "$cache"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+while read -r sum url; do
+ file="$cache/$(basename "$url")"
+ if [ ! -f "$file" ]; then curl -fsSL --retry 2 "$url" -o "$file"; fi
+ echo "$sum  $file" | sha256sum -c -
+ dpkg-deb -x "$file" "$tmp"
+done <"$D/ubuntu.lock"
+out=$B/bridge
+[ ! -e "$out" ] || { [ -f "$out/SHA256SUMS" ] && mv "$out" "$tmp/old"; }
+mkdir "$out"
+cd "$out"
+mkdir notices
+cp "$D"/{run,session} "$tmp"/usr/bin/{Xvfb,xkbcomp} .
+cp -a "$tmp/usr/share/X11/xkb" .
+cp -a "$tmp/usr/lib/aarch64-linux-gnu" lib
+for f in "$tmp"/usr/share/doc/*/copyright; do cp -L "$f" "notices/$(basename "$(dirname "$f")")"; done
+cp "$D"/native18/{LICENSE,NOTICE} notices/
+compile(){ aarch64-linux-gnu-gcc-14 --sysroot="$B/sys" -Wall -Wextra -Werror -O2 -I"$D/native18" "$@"; }
+compile "$D/native18/frames.c" -o frames
+compile "$D/present.c" -o present -lX11
+p=$B/pkg/opt/x540
+compile -DSAVE_WORKER -I"$p/include" "$D/../exp1.3/render.c" -L"$p/lib" -Wl,-rpath-link,"$p/lib" -o capture -lGL -lEGL -lgbm -lX11 -pthread
+find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >SHA256SUMS

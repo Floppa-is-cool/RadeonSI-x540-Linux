@@ -27,6 +27,10 @@ val=val.replace('"$base/probe"','"$base/stub-probe"')
 (kit/'mock').write_text(val)
 probe=kit/'stub-probe'
 probe.write_text("""#!/bin/sh
+echo "PASS captured worker RGBA"
+echo "PASS XGetImage 3317760 pixels"
+echo "PASS X4FB 3317760 pixels"
+if [ "$1" = bridge ]; then printf "FRAME %02560d\\n" 0 | tr 0 R; fi
 echo 'INFO queries complete'
 echo 'ELIGIBILITY failures=0'
 echo 'PASS GFX COPY_DATA fence and guarded readback'

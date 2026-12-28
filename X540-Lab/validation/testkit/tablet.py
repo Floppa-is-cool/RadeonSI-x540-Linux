@@ -44,14 +44,14 @@ def remote(action,session,args):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['info','buffers','offscreen','threads','x11','logs','cleanup'])
+    parser.add_argument('command', choices=['info','buffers','offscreen','threads','bridge','x11','logs','cleanup'])
     parser.add_argument('--node',type=int,default=128,choices=range(128,192),metavar='N')
     parser.add_argument('--display',default='')
     parser.add_argument('--socket',default='')
     parser.add_argument('--auth',default='')
     a=parser.parse_args()
     if a.command == 'x11' and not re.fullmatch(r':[0-9]{1,3}',a.display):
-        parser.error('Supply --display :0 or another local display. Run the first three stages individually.')
+        parser.error('Supply --display :0 or another local display. Run the first five stages individually.')
     for path in (a.auth,a.socket):
         if path and (not re.fullmatch('/[a-zA-Z0-9_./+-]+',path) or '..' in path.split('/')):
             parser.error('Use an absolute Android socket or authority path')

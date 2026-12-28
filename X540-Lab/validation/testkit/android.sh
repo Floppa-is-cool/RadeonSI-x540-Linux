@@ -15,16 +15,17 @@ t=$r/opt/x540-test
 if [ "$action" = setup ]; then
  mkdir -m 700 "$dir"
  echo x540-disposable > "$dir/.owned"
- mkdir "$r"
+ mkdir -m 755 "$r"
  for item in base payload; do
   cp "$dir-$item.gz" "$dir/$item.gz"
  done
  cd "$dir"
  echo "$basehash  base.gz" | sha256sum -c -
  echo "$payloadhash  payload.gz" | sha256sum -c -
- tar -xzf base.gz -C root
+ (umask 022; tar -xzf base.gz -C root)
  mkdir -p "$t"
  tar -xzf payload.gz -C "$t"
+ echo alpha6 > "$t/.disposable-bridge"
  mkdir -p "$t/logs"
  {
   uname -srm

@@ -1,0 +1,37 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -eo pipefail
+D=$(cd "$(dirname "$0")" && pwd)
+cd "$1"
+source ./env
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+gcc -O2 -I"$D/native18" -idirafter sys/usr/include "$D/present.c" -l:libX11.so.6 -o "$tmp/present"
+gcc -O2 "$D/native18/frames.c" -o "$tmp/frames"
+if [ "$#" -gt 1 ]; then
+ u=$(realpath "$2")/usr/lib/aarch64-linux-gnu
+ for tool in Xvfb present frames; do
+  cat >"$tmp/$tool" <<SCRIPT
+#!/bin/sh
+exec qemu-aarch64 "$u/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$PWD/bridge/lib:$PWD/pkg/opt/x540/lib:$u" "$PWD/bridge/$tool" "\$@"
+SCRIPT
+  chmod +x "$tmp/$tool"
+ done
+else
+ ln -s "$(command -v Xvfb)" "$tmp/Xvfb"
+fi
+ln -s "$PWD/bridge/xkb" "$tmp/xkb"
+cd "$tmp"
+python3 - <<'PY' >fixture
+import sys
+for i in range(4096):
+ r=(i*7+3)%16<8
+ sys.stdout.buffer.write(bytes([255*r,255*(not r),255*(i<2048),255]))
+PY
+mkdir work
+cd work
+"$D/session" "$tmp" <../fixture |cut -c1-80
+printf '\0' | dd of=../fixture conv=notrunc status=none
+if "$tmp/present" "$tmp/frames" <../fixture 2>negative; then exit 1; fi
+grep -q 'rgba\[i\]' negative
+echo "PASS bad capture rejected"

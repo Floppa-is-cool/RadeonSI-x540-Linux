@@ -13,9 +13,10 @@ assert vals['BASE']=='a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f0
 assert vals['PAYLOAD']==os.environ['LAB_PAYLOAD']
 with tarfile.open(fileobj=io.BytesIO(payload),mode='r:gz') as kit:
     vals['HELPER']=sha(kit.extractfile('mount-private').read())
+    vals['BRIDGE']=sha(kit.extractfile('bridge/SHA256SUMS').read())
     vals['INSIDE']=sha(kit.extractfile('android.sh').read())
     vals['MANIFEST']=sha(kit.extractfile('x540/SHA256SUMS').read())
-assert vals['INSIDE']=='8abeccfd5763672c432a7c091c4a35f59b9048adecc1ac54e7f13b7aee554c76'
+assert vals['INSIDE']=='5a2949ff1f2afd6bfd2ef23de793489c92c13bb0e2c53176826d176ecf54470f'
 assert vals['MANIFEST']==os.environ['LAB_MANIFEST']
 with tarfile.open(dest/'bundle.tar','w',format=tarfile.USTAR_FORMAT) as tar:
     for name,data in [('base.gz',base),('payload.gz',payload)]:

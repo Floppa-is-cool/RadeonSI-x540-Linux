@@ -17,12 +17,13 @@ public final class MainActivity extends Activity {
         MUTED=0xffadc0d3,FAINT=0xff849bb2,MINT=0xff64e2cb,DARK=0xff0e3639,GOLD=0xffffc786,
         RED=0xffff9a96,FAIL=0xff44272e,BLUE=0xff93bff7;
     private static final int MATCH=-1, WRAP=-2;
-    private static final String[] TITLES={"Device info","Buffers & sync","Offscreen draw","Worker upload","X11 presentation"};
+    private static final String[] TITLES={"Device info","Buffers & sync","Offscreen draw","Worker upload","Private Xvfb","External GLX"};
     private static final String[] DETAILS={"SGPU identity, memory and firmware","GTT USWC, PRIME and GPU copy",
-        "Linear upload, graphics clear and GLSL draw","Mapped uniform buffer and pixel check","Optional • DRI3, GLX and window pixels"};
-    private final TextView[] badges=new TextView[5],indices=new TextView[5];
+        "Linear upload, graphics clear and GLSL draw","Mapped uniform buffer and pixel check","OneLinux frame copy and still preview","Optional • DRI3, GLX and window pixels"};
+    private final TextView[] badges=new TextView[6],indices=new TextView[6];
     private Session s;
     private TextView status,count,console,device,logState;
+    private ImageView preview;
     private Button run,logs,save,clean,settings,auth;
     private ScrollView scroll;
     private LinearLayout xOptions;
@@ -91,7 +92,7 @@ public final class MainActivity extends Activity {
         add(head,chip,dp(46),dp(46),0,0);
         LinearLayout name=box(1);name.setPadding(dp(13),0,0,0);
         put(name,text("X540 Lab",25,INK,true),0);put(name,text("RadeonSI  /  exp1.4",13,MUTED,false),0);
-        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  05",GOLD,0xff392f26),WRAP,WRAP,0,0);
+        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  06",GOLD,0xff392f26),WRAP,WRAP,0,0);
         put(main,head,0);
         LinearLayout hw=box(0);
         device=text("",14,INK,true);add(hw,device,0,WRAP,0,1);
@@ -105,7 +106,7 @@ public final class MainActivity extends Activity {
         }else{put(columns,left,0);put(columns,right,14);}
         LinearLayout title=box(0);add(title,text("Hardware checks",19,INK,true),0,WRAP,0,1);
         count=text("",13,MINT,true);add(title,count,WRAP,WRAP,0,0);put(left,title,0);
-        for(int i=0;i<5;i++){
+        for(int i=0;i<6;i++){
             View divider=new View(this);divider.setBackgroundColor(LINE);add(left,divider,MATCH,dp(1),13,0);
             LinearLayout row=box(0);
             indices[i]=tag("0"+(i+1),FAINT,LINE);pad(indices[i],0,0);
@@ -117,6 +118,7 @@ public final class MainActivity extends Activity {
         }
         xOptions=box(1);auth=button("Choose Xauthority (optional)",v->pickAuth());
         put(xOptions,auth,0);put(left,xOptions,14);
+        preview=new ImageView(this);add(left,preview,MATCH,dp(156),12,0);
         status=text("",14,MUTED,false);status.setLineSpacing(dp(2),1);
         put(left,status,17);
         run=button("",v->confirm());run.setTextSize(16);run.setTypeface(Typeface.DEFAULT_BOLD);
@@ -148,9 +150,9 @@ public final class MainActivity extends Activity {
     private void render(){
         int n=s.passed();boolean stopped=s.blocked()&&!s.busy;
         if(s.exists())node=s.node();
-        device.setText(Build.MODEL+"  •  Android "+Build.VERSION.RELEASE+"\nrenderD"+node+"    /    X11 :"+display);
-        count.setText(n+" / 5 passed");
-        for(int i=0;i<5;i++){
+        device.setText(Build.MODEL+"  •  Android "+Build.VERSION.RELEASE+"\nrenderD"+node+"    /    External GLX :"+display);
+        count.setText(n+" / 6 passed");
+        for(int i=0;i<6;i++){
             boolean active=i==n && supported;
             boolean working=s.busy&&LabProtocol.STAGES[i].equals(s.action);
             int color=i<n?MINT:working?GOLD:active&&s.blocked()?RED:active?BLUE:FAINT;
@@ -159,14 +161,16 @@ public final class MainActivity extends Activity {
             indices[i].setBackground(shape(i<n?DARK:active&&stopped?FAIL:LINE,11));
         }
         status.setTextColor(stopped?RED:s.busy?GOLD:MUTED);
+        preview.setVisibility(s.preview==null?View.GONE:View.VISIBLE);
+        if(s.preview!=null)preview.setImageBitmap(Bitmap.createBitmap(s.preview,64,40,Bitmap.Config.ARGB_8888));
         status.setText(!supported?"Only ARM64 SM-X520 and SM-A566 models are supported.":
             s.busy?"Running "+s.action+"… Keep the app open.":s.status());
-        boolean ready=supported&&!s.busy&&!stopped&&n<5;
+        boolean ready=supported&&!s.busy&&!stopped&&n<6;
         run.setText(!supported?"Unsupported device":s.busy?"Working…":stopped?"Session stopped":
-                n==5?"Checks complete":new String[]{"Run device info","Test buffers","Run offscreen draw","Test worker upload","Test X11 on :"+display}[n]);
+                n==6?"Checks complete":new String[]{"Run device info","Test buffers","Run offscreen draw","Test worker upload","Test private Xvfb","Optional GLX on :"+display}[n]);
         run.setTextColor(ready?BG:MUTED);run.setBackground(shape(ready?MINT:LINE,14));
         enable(run,ready);enable(settings,!s.busy);
-        xOptions.setVisibility(n==4&&ready?View.VISIBLE:View.GONE);
+        xOptions.setVisibility(n==5&&ready?View.VISIBLE:View.GONE);
         auth.setText(s.cookie==null?"Choose Xauthority (optional)":"Clear selected Xauthority");
         enable(save,s.hasLog());enable(logs,s.exists()&&!s.busy);enable(clean,s.exists()&&!s.busy);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -199,13 +203,14 @@ public final class MainActivity extends Activity {
             }).show();
     }
     private void confirm(){
-        int i=s.passed(); if(i>=5 || s.busy || s.blocked() || !supported)return;
+        int i=s.passed(); if(i>=6 || s.busy || s.blocked() || !supported)return;
         if(i==0 && getFilesDir().getUsableSpace()<500L*1024*1024){note("Free at least 500 MiB before starting.");return;}
         String[] messages={
             "Allow temporary root to unpack a private Ubuntu environment under /data/local/tmp and query renderD"+node+". This stage does not draw. Save work before starting.",
             "First GPU submission. Copy four bytes on the graphics ring and check the fence and memory. Android may freeze or reboot. Save work and review the info log first.",
             "This build uses a graphics blitter for the clear. Each step checks a separate fence and 4,096 pixels. Experimental commands could freeze or reboot Android. Save all work. Continue only after a clean buffer test.",
             "A worker writes a mapped buffer before a second shader draw. Stop at any corruption or instability.",
+            "Copy the verified worker image through a temporary private Xvfb and the OneLinux frame converter. This CPU copy tests one frame. No external X server is needed.",
             "Requires your own trusted, authenticated local X server on :"+display+" with DRI3 and Present. The stock Xvfb desktop is unsuitable. Leave the test window unobscured. A GPU fault may freeze Android."};
         new AlertDialog.Builder(this).setTitle(TITLES[i]).setMessage(messages[i]+"\n\nOnly this check will run.")
             .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->start(LabProtocol.STAGES[i])).show();
@@ -239,7 +244,7 @@ public final class MainActivity extends Activity {
                     while(total<b.length&&(n=in.read(b,total,b.length-total))>0)total+=n;
                     if(total==0||total==b.length)throw new IOException();
                     byte[] cookie=Arrays.copyOf(b,total);Arrays.fill(b,(byte)0);
-                    runOnUiThread(()->{if(!s.busy&&s.passed()==4){s.cookie=cookie;if(s.listener!=null)s.listener.run();}});
+                    runOnUiThread(()->{if(!s.busy&&s.passed()==5){s.cookie=cookie;if(s.listener!=null)s.listener.run();}});
                 }catch(Exception e){runOnUiThread(()->note("Select a readable Xauthority file, up to 64 KiB."));}
             },"read-cookie").start();
         }

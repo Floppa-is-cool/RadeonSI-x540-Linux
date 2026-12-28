@@ -95,6 +95,15 @@ static void check_pixels(enum phase phase)
  printf("%s mismatch=%u zero=%u sentinel=%u blue=%u red=%u green=%u\n",
         name,bad,zero,sentinel,blue,red,green);
  if(bad)exit(1);
+#ifdef SAVE_WORKER
+ if(threaded && phase==DRAW){
+  int fd=open("worker.rgba",O_CREAT|O_EXCL|O_WRONLY|O_NOFOLLOW,0600);
+  REQUIRE(fd>=0);
+  REQUIRE(write(fd,pixels,sizeof pixels)==sizeof pixels);
+  REQUIRE(!close(fd));
+  puts("PASS captured worker RGBA");
+ }
+#endif
  printf("PASS %s 4096 pixels\n",name);
 }
 

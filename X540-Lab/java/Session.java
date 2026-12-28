@@ -47,6 +47,7 @@ final class Session {
     String id(){return prefs.getString("id","");}
     boolean exists(){return !id().isEmpty();}
     int node(){return prefs.getInt("node",128);}
+    int[] preview;
     int passed(){return prefs.getInt("passed",0);}
     boolean blocked(){return prefs.getBoolean("stop",false);}
     boolean hasLog(){return log.length()>0;}
@@ -105,7 +106,7 @@ final class Session {
             LabProtocol.Result result=new LabProtocol.Result(name);
             int code=-1;
             try{
-                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 5 =====");
+                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 6 =====");
                 write(Build.MODEL+"  "+Build.DISPLAY+"  renderD"+chosen);
                 if(name.equals("x11"))write("Local display :"+display);
                 write("Requesting temporary root");
@@ -121,6 +122,8 @@ final class Session {
             ui.post(()->{
                 boolean ok=result.ok(rc);
                 SharedPreferences.Editor edit=prefs.edit();
+                if(ok && name.equals("bridge"))preview=result.preview;
+                if(ok && name.equals("cleanup"))preview=null;
                 if(!aux && ok){
                     edit.putInt("passed",passed()+1).putBoolean("stop",false);
                 }
@@ -133,7 +136,8 @@ final class Session {
                 else if(name.equals("info"))message="Device info passed. Review the log before continuing.";
                 else if(name.equals("buffers"))message="Buffers passed. GPU drawing is still untested.";
                 else if(name.equals("offscreen"))message="Upload, clear and draw passed. Review before worker testing.";
-                else if(name.equals("threads"))message="Worker upload passed. X11 is optional.";
+                else if(name.equals("threads"))message="Worker upload passed. Test the private display next.";
+                else if(name.equals("bridge"))message="Frame verified. Look for red and green above magenta and cyan. Save logs here. Skip external GLX unless configured.";
                 else message="GLX swap and X11 window pixels passed.";
                 if(!edit.putString("status",message).commit()){
                     prefs.edit().putBoolean("stop",true).putString("status","Cannot save results. Stop testing.").apply();
@@ -150,7 +154,7 @@ final class Session {
             Future<Void> reader=pipes.submit(()->{
                 try(BufferedReader in=new BufferedReader(new InputStreamReader(process.getInputStream(),StandardCharsets.UTF_8))){
                     for(String line;(line=in.readLine())!=null;){
-                        write(line);
+                        if(!line.startsWith("FRAME "))write(line);
                         result.line(line);
                     }
                 }

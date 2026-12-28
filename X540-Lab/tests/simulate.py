@@ -4,7 +4,7 @@ import os,subprocess,tempfile,hashlib,tarfile,io,zipfile,shlex
 from pathlib import Path
 assert os.geteuid()!=0,'Run host tests without root'
 build=Path('build')
-apk=zipfile.ZipFile(build/'X540-Lab-alpha5.apk')
+apk=zipfile.ZipFile(build/'X540-Lab-alpha6.apk')
 bundle=apk.read('assets/bundle.tar')
 shell=apk.read('assets/root.sh').decode()
 assert shell==(build/'assets/root.sh').read_text() and '@BUNDLE@' not in shell
@@ -67,12 +67,13 @@ with tempfile.TemporaryDirectory() as work:
     assert 'CHECKED buffers' in simulate('buffers',0)
     assert 'CHECKED offscreen' in simulate('offscreen',0)
     assert 'CHECKED threads' in simulate('threads',0)
+    assert 'CHECKED bridge' in simulate('bridge',0)
     assert 'CHECKED x11' in simulate('x11',0,b'private-test-cookie')
     output=simulate('logs',0)
     assert 'private-test-cookie' not in output and not (tree/'cookie').exists()
     assert 'results.tsv' in output and 'android.txt' in output and 'LOGS end' in output
     assert (kit/'logs/display').read_text()==':0\n'
-    print('PASS verified extraction, namespace preconditions, all five simulated stages, log recovery and cookie removal')
+    print('PASS verified extraction, namespace preconditions, all six simulated stages, log recovery and cookie removal')
     (tree/'.active').mkdir()
     assert 'Busy' in simulate('cleanup',75)
     boot.write_text('new-boot')

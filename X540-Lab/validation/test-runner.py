@@ -2,12 +2,16 @@
 from pathlib import Path
 import tempfile, hashlib, subprocess, os
 runner=Path(__file__).with_name('testkit').joinpath('validate').read_text()
-stages=['info','buffers','offscreen','threads','x11']
+stages=['info','buffers','offscreen','threads','bridge','x11']
 fixture="""#!/bin/sh
 echo "$1" >>calls
 if [ "$1" = "$bad" ]; then
  case "$kind" in hang) sleep 5;; falsepass) echo llvmpipe; exit 0;; *) exit 42;; esac
 fi
+echo "PASS captured worker RGBA"
+echo "PASS XGetImage 3317760 pixels"
+echo "PASS X4FB 3317760 pixels"
+if [ "$1" = bridge ]; then printf "FRAME %02560d\\n" 0 | tr 0 R; fi
 echo 'INFO queries complete'
 echo 'ELIGIBILITY failures=0'
 echo 'PASS GFX COPY_DATA fence and guarded readback'
@@ -42,7 +46,7 @@ def run(p,mode,rc,expected,bad='',kind='',display=':0'):
  r=subprocess.run(['/bin/sh','validate',mode],cwd=p,env=dict(HOME=str(p),X540_MODEL='SM-X520',DISPLAY=display,bad=bad,kind=kind),capture_output=True,timeout=8)
  assert r.returncode==rc,(r.returncode,r.stdout,r.stderr)
  assert ((p/'calls').read_text().split() if (p/'calls').exists() else [])==expected
-for bad,kind,rc in [(s,'exit',42) for s in stages]+[('offscreen','hang',124),('offscreen','falsepass',65),('info','falsepass',65),('buffers','falsepass',65),('threads','falsepass',65)]:
+for bad,kind,rc in [(s,'exit',42) for s in stages]+[('offscreen','hang',124),('offscreen','falsepass',65),('info','falsepass',65),('buffers','falsepass',65),('threads','falsepass',65),('bridge','falsepass',65)]:
  with tempfile.TemporaryDirectory() as d:
   p=Path(d); prepare(p)
   calls=stages[:stages.index(bad)+1]
@@ -59,8 +63,8 @@ with tempfile.TemporaryDirectory() as d:
  print('PASS individual stages, ordering and repeat suppression')
 with tempfile.TemporaryDirectory() as d:
  p=Path(d); prepare(p)
- for i,s in enumerate(stages[:4]):run(p,s,0,stages[:i+1])
- run(p,'x11',78,stages[:4],display='')
+ for i,s in enumerate(stages[:5]):run(p,s,0,stages[:i+1])
+ run(p,'x11',78,stages[:5],display='')
  run(p,'x11',0,stages)
  print('PASS missing DISPLAY stops before X11 and preserves completed prerequisites')
 with tempfile.TemporaryDirectory() as d:

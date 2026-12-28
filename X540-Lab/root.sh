@@ -8,7 +8,7 @@ fail() { echo "STOP $2" >&2; exit "$1"; }
 [ "$(id -u)" = 0 ] || fail 77 'Temporary root denied'
 case "$sid" in ''|*[!0-9a-f]*) exit 2;; esac
 [ "${#sid}" -eq 32 ] || exit 2
-case "$stage" in info|buffers|offscreen|threads|x11|logs|cleanup) ;; *) exit 2;; esac
+case "$stage" in info|buffers|offscreen|threads|bridge|x11|logs|cleanup) ;; *) exit 2;; esac
 dir=/data/local/tmp/x540-app-$sid
 node=/dev/dri/renderD$number
 r=$dir/root
@@ -90,10 +90,11 @@ if [ "$stage" = info ]; then
  echo '@BASE@  base.gz' | sha256sum -c -
  echo '@PAYLOAD@  payload.gz' | sha256sum -c -
  echo 'Extracting private ARM64 filesystem'
- mkdir root
- tar -xzf base.gz -C root
+ mkdir -m 755 root
+ (umask 022; tar -xzf base.gz -C root)
  mkdir -p "$t"
  tar -xzf payload.gz -C "$t"
+ echo alpha6 > "$t/.disposable-bridge"
  rm -f base.gz payload.gz
  mkdir -p "$t/logs"
  {
@@ -115,6 +116,7 @@ fi
 echo '@INSIDE@  root/opt/x540-test/android.sh' | sha256sum -c -
 echo '@HELPER@  root/opt/x540-test/mount-private' | sha256sum -c -
 echo '@MANIFEST@  root/opt/x540-test/x540/SHA256SUMS' | sha256sum -c -
+echo '@BRIDGE@  root/opt/x540-test/bridge/SHA256SUMS' | sha256sum -c -
 auth=''
 socket=''
 if [ "$stage" = x11 ]; then

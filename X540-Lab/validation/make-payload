@@ -9,8 +9,9 @@ B=$(realpath "${1:?pass the build directory}")
  aarch64-linux-gnu-gcc-14 --sysroot="$B/sys" -Wall -Wextra -Werror -O2 "$D/../mount-private.c" -o "$D/mount-private"
  aarch64-linux-gnu-gcc-14 --sysroot="$B/sys" -Wall -Wextra -Werror -O2 "$D/../provider.c" -o "$D/provider" -lxcb-dri3 -lxcb-present -lxcb
 )
+bash "$D/../../../bridge/build" "$B"
 root=$(realpath "${2:-$B/pkg/opt}")
 cd "$D"
-tar --sort=name --mtime=@0 --owner=0 --group=0 --mode=u+rwX,go+rX,go-w -czf payload.tar.gz -C "$root" x540 -C "$D" validate android.sh probe provider mount-private
+tar --sort=name --mtime=@0 --owner=0 --group=0 --mode=u+rwX,go+rX,go-w -czf payload.tar.gz -C "$root" x540 -C "$D" validate android.sh probe provider mount-private -C "$B" bridge
 sha256sum android.sh payload.tar.gz >checksums.txt
 echo 'a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2  ubuntu-base-24.04.5-base-arm64.tar.gz' >>checksums.txt

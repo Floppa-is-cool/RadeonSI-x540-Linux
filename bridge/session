@@ -1,0 +1,31 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+set -eu
+umask 077
+[ "$(id -u)" != 0 ]
+bin=$1
+export HOME=$PWD XAUTHORITY=$PWD/auth
+{
+ printf '\377\377\000\000\000\000\000\022MIT-MAGIC-COOKIE-1\000\020'
+ dd if=/dev/urandom bs=16 count=1 status=none
+} >auth
+[ "$(wc -c <auth)" = 44 ]
+"$bin/Xvfb" -displayfd 3 -screen 0 2304x1440x24 -nolisten tcp -noreset \
+ -auth "$XAUTHORITY" -fbdir "$PWD" -xkbdir "$bin/xkb" \
+ -extension GLX -extension MIT-SHM 3>display </dev/null &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || :; wait "$pid" || :' EXIT
+trap 'exit 1' HUP TERM INT
+i=0
+while [ ! -s display ]; do
+ kill -0 "$pid"
+ i=$((i+1))
+ [ "$i" -lt 200 ] || { echo 'Xvfb startup timeout'; exit 1; }
+ sleep .05
+done
+n=$(cat display)
+case "$n" in ''|*[!0-9]*) exit 1;; esac
+export DISPLAY=:$n
+echo "Private Xvfb $DISPLAY CPU copy"
+"$bin/present" "$bin/frames"
+kill -0 "$pid"
