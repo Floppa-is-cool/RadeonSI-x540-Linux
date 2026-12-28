@@ -1,0 +1,3253 @@
+diff --git a/README.md b/README.md
+index 5a7fd6d..4b5c778 100644
+--- a/README.md
++++ b/README.md
+@@ -1,2 +1,7 @@
+ # RadeonSI-x540-Linux
+-Experimental native Mesa RadeonSI driver for Samsung Xclipse 540 (Exynos 1580), bringing hardware-accelerated OpenGL to ARM64 Linux on the Galaxy A56 and Tab S10 FE.
++
++Experimental ARM64 Linux OpenGL for Samsung Xclipse 540. Physical rendering remains unverified.
++
++[Standalone Alpha 3 and checksums](releases/x540-lab-alpha3/) · [Tablet guide and build](X540-Lab/README.md) · [ARIEL changes](exp1.2/README.md) · [RADV control](fallback/) · [Alpha 2](releases/x540-lab-alpha2/)
++
++Start with read-only Device info only. Export the log for review. The buffers stage now submits a command and can hang Android.
+diff --git a/X540-Lab/.gitignore b/X540-Lab/.gitignore
+new file mode 100644
+index 0000000..a1fe8a8
+--- /dev/null
++++ b/X540-Lab/.gitignore
+@@ -0,0 +1,8 @@
++/build/
++/inputs/
++*.jks
++*.p12
++validation/testkit/provider
++validation/testkit/mount-private
++validation/testkit/checksums.txt
++validation/testkit/payload.tar.gz
+diff --git a/X540-Lab/AndroidManifest.xml b/X540-Lab/AndroidManifest.xml
+new file mode 100644
+index 0000000..6a39b47
+--- /dev/null
++++ b/X540-Lab/AndroidManifest.xml
+@@ -0,0 +1,14 @@
++<manifest xmlns:android="http://schemas.android.com/apk/res/android"
++    package="org.onelinux.x540lab" android:versionCode="3" android:versionName="1.0-alpha3">
++    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
++    <application android:allowBackup="false" android:debuggable="false" android:usesCleartextTraffic="false"
++        android:icon="@drawable/chip" android:label="X540 Lab α3" android:theme="@style/Lab">
++        <activity android:name="org.onelinux.x540lab.MainActivity" android:exported="true" android:launchMode="singleTop"
++            android:windowSoftInputMode="adjustResize">
++            <intent-filter>
++                <action android:name="android.intent.action.MAIN"/>
++                <category android:name="android.intent.category.LAUNCHER"/>
++            </intent-filter>
++        </activity>
++    </application>
++</manifest>
+diff --git a/X540-Lab/LICENSE b/X540-Lab/LICENSE
+new file mode 100644
+index 0000000..3fee132
+--- /dev/null
++++ b/X540-Lab/LICENSE
+@@ -0,0 +1,21 @@
++MIT License
++
++Copyright (c) 2026 X540 contributors
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
+diff --git a/X540-Lab/README.md b/X540-Lab/README.md
+new file mode 100644
+index 0000000..a3e5d45
+--- /dev/null
++++ b/X540-Lab/README.md
+@@ -0,0 +1,34 @@
++# X540 Lab Alpha 3
++
++Use this standalone diagnostic on the SM-X520 with existing temporary root and SELinux enforcing. Save work and keep at least 500 MiB free. This APK contains Ubuntu Base 24.04.5 ARM64 and the native Mesa 26.1.0 exp1.2 RadeonSI candidate. It uses no VM, Vulkan wrapper or software renderer. Android shares the kernel and can freeze or reboot during a GPU test.
++
++The original signing key was unavailable. Package org.onelinux.x540lab.alpha3 is signed separately and installs alongside Alpha 2. Keep the old transcript. Do not mix sessions. Use the owning app for cleanup. Only one session should be active.
++
++**First run only Device info, then Export log.** Use renderD128. Keep the app in the foreground and inspect x540-logs.txt for personal details before sharing it. Check model, Android build, kernel, query results, ACCEL_WORKING, firmware versions, alignments, eligibility and END info. A read-only probe can finish and still block progression. Exit 65 means the runner lacks evidence or rejected eligibility. Never relax a predicate merely to continue.
++
++Review each result before authorizing another stage in the same boot.
++
++1. Device info uses a read-only descriptor and no libdrm device initialization or submissions.
++2. Test buffers performs the **first real GPU submission** after syncobj, VA, WC flags and PRIME alias checks. A single GFX copy must complete within the fence timeout with exact data and unchanged guards.
++3. Run offscreen draw compiles desktop GLSL and verifies the GL fence and all 4,096 pixels.
++4. Test worker upload checks a mapped uniform buffer filled by a worker and a new pixel pattern. A pass cannot establish arbitrary threaded correctness.
++5. Test X11 needs a separate trusted local DRI3/Present server on the same GPU with authentication and an unobscured window. Skip stock OneLinux Xvfb.
++
++On error, timeout, visual corruption or instability stop immediately. Never retry a hung test. Save the transcript and reboot after a GPU hang before other GPU work. Recover logs requests temporary root without running another test. Export log writes the transcript. Remove test environment only while idle after saving logs, before uninstalling. Do not change SELinux, flash firmware or replace vendor libraries.
++
++## Build from the RadeonSI-x540-Linux checkout
++
++The source overlay ZIP supplements commit bbace89e4d84eb68b5479e332e9387a1c29726c8. The development branch includes the baseline. Use Debian 13 amd64, GCC/G++, pkg-config, dpkg-deb, Python 3.12 with pip, patch, curl, GNU tar, xz, unzip, zip, OpenSSL, Java 21 JDK, Android SDK platform 35 and build-tools 35.0.0. Verify SDK.sha256 against the official archives. ANDROID_HOME may point at the SDK or a directory containing extracted android-15 and android-35. Use a new directory without spaces and at least 5 GiB free.
++
++    git clone --branch x540-lab-alpha3 https://github.com/Floppa-is-cool/RadeonSI-x540-Linux.git
++    cd RadeonSI-x540-Linux
++    B=$(mktemp -d)
++    bash exp1.2/prepare "$B"
++    (cd "$B" && JOBS=4 bash kit/build-noble "$B/kit")
++    bash exp1.2/tests/replay "$B"
++    bash exp1.2/package-lab "$B"
++    (cd "$B" && bash kit/tests/host-control && LIBGL_ALWAYS_SOFTWARE=1 ./control offscreen threads)
++
++The build assembles the preserved four patches plus 0005, replaces the probes, runs ABI, profile and loader checks, then creates the validation ZIP and APK. Build-noble uses the pinned package lists and Python tools. The ABI reference texts were generated from the pinned SGPU, libdrm and Mesa headers. The SGPU device struct is shorter, so compare offsets of used fields. Host-control needs Xvfb Unix socket access. The APK builder reuses the hash-checked Ubuntu archive from Alpha 2. LAB_KEYSTORE and LAB_PASSWORD may specify your private lab key with alias lab. By default it creates a private local key under ignored build/. Do not commit credentials. Different keys, paths, build IDs and timestamps can change digests.
++
++Outputs are $B/x540-arm64.tar.xz, $B/X540-validation-alpha.zip and X540-Lab/build/X540-Lab-alpha3.apk. See ../exp1.2/README.md for the hardware review and ../fallback for the independent deferred control. See SOURCES.md for inherited licensing information.
+diff --git a/X540-Lab/SDK.sha256 b/X540-Lab/SDK.sha256
+new file mode 100644
+index 0000000..6193218
+--- /dev/null
++++ b/X540-Lab/SDK.sha256
+@@ -0,0 +1,2 @@
++bd3a4966912eb8b30ed0d00b0cda6b6543b949d5ffe00bea54c04c81e1561d88  build-tools_r35_linux.zip
++0988cacad01b38a18a47bac14a0695f246bc76c1b06c0eeb8eb0dc825ab0c8e0  platform-35_r02.zip
+diff --git a/X540-Lab/SOURCES.md b/X540-Lab/SOURCES.md
+new file mode 100644
+index 0000000..15c807b
+--- /dev/null
++++ b/X540-Lab/SOURCES.md
+@@ -0,0 +1,34 @@
++Alpha 3 uses the exp1.2 overlay on the preserved exp1.1 source. Historical pins below describe the inherited components. See ../exp1.2 for current changes.
++
++# Version pins, provenance and component licenses
++
++The new Linux build and validation work uses the MIT terms in LICENSE. Original works retain their licenses. The distribution is a private alpha for review.
++
++| Input | Exact reference | Role and terms |
++|---|---|---|
++| RadeonSI-x540-Linux | [e10eb86](https://github.com/Floppa-is-cool/RadeonSI-x540-Linux/tree/e10eb86624ba01696e63cd34a7f99c0dd03ed6d6) | Driver review patch base. The preserved local exp1.1 driver supplies the Mesa patch series. |
++| Mesa | [26.1.0 pristine source](https://archive.mesa3d.org/mesa-26.1.0.tar.xz) SHA-256 `a5095e6dc2986c78f0cef4c5555dc803e93b6bfe5670e991f9e8bd49395bae19` | Mesa authors, predominantly MIT. Per-file headers, docs/license.rst and licenses/ in the archive govern, including AMD and AddrLib code. |
++| JimVulkan | [mesa-unified-drivers a5010bb](https://github.com/JimVulkan/mesa-unified-drivers/tree/a5010bb447ae34e697cb917c2d387272063e9fd8) and [radv-xclipse 1fb017b](https://github.com/JimVulkan/radv-xclipse/tree/1fb017bd6fd0509b82f08463b89b53d05409b35f) | MIT, see JimVulkan.LICENSE. Patch 0003 adapts RadeonSI state and shader changes, kernel register map and 530 initial context table. No Vulkan library is linked. |
++| JimVulkan RadeonSI | [v2.3.0](https://github.com/JimVulkan/radeonsi-xclipse/releases/tag/v2.3.0) at [de14709](https://github.com/JimVulkan/radeonsi-xclipse/tree/de14709fcdbb948d0fd302f075e1dc919122e4ac) | Comparative review of Android 530/920 logic. No Android WSI, gralloc or binary taken. |
++| OneiOS | [A56 documentation](https://github.com/akshaynexus/OneiOS/blob/663d8539c8da5ab307489a5d1e69324bf86ccffe/docs/a56-gpu.md), [0007](https://github.com/akshaynexus/OneiOS/blob/663d8539c8da5ab307489a5d1e69324bf86ccffe/userland/metal-amd/patches/mesa/0007-amdgpu-xclipse540.patch), [v0.1.55 report](https://github.com/akshaynexus/OneiOS/issues/98#issuecomment-7316834411) | Research credit to akshaynexus, contributors and the tester. Patch SHA-256 `87857a2830f78abf4e6f3d75a2b4a4ead3c2d58465c3cc472ef5c36033e03ea9`. Identity and screen profile evidence only. |
++| A56 SGPU | [313hy05u53r3551 tree](https://github.com/313hy05u53r3551/android_kernel_samsung_a56x/tree/67c736450982a6ddef7495f06b20a12884d2c282/exynos/external-modules/sgpu) | tests/sgpu_drm.h retains its AMD and other contributors' permissive license. Kernel implementation used for comparison only. |
++| Tab S10 FE SGPU | [Flopster101 tree](https://github.com/Flopster101/android_kernel_samsung_gts10fewifi/tree/a869f1f9962cc28203c9014bc9ec966911122dab) | Kernel and device tree review. See evidence/*-sources.sha256. No kernel module included. |
++| OneLinux-FE | [native18 6ef3f8a](https://github.com/Floppa-is-cool/OneLinux-FE/tree/6ef3f8a025f16aa57cf968206961c14506338ae9/native18) | Separate integration patch under the project's existing terms, see native18/LICENSE, NOTICE and CREDITS.md. Keep its Gala shader license files. |
++| OneOS | [crisazas b7d4664](https://github.com/crisazas/OneOS/tree/b7d466449c9e3e6f40124d1541b2a5a5888d6b57) | Linux-on-Android project lineage. Its KGSL/desktop assumptions are outside the SGPU implementation. |
++
++## Toolchain and redistributable libraries
++
++The cross build uses GCC 14.2 and binutils 2.44, Ubuntu Noble libc6 and libc6-dev 2.39-0ubuntu8 and linux-libc-dev 6.8.0-31.31. Exact package URLs, versions and SHA-256 values are defined by fetch.py, packages.lock, build-noble and noble.lock. Python tools are version-pinned in requirements.txt. QEMU user mode and Xvfb are build-host test dependencies only. The diagnostic controller retrieves Canonical [Ubuntu Base 24.04.5 ARM64](https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz), SHA-256 `a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2`. The chroot supplies glibc and loader.
++
++The binary carries 25 private, unmodified non-glibc libraries. [runtime.txt](runtime.txt) maps each SONAME to a Debian package and version. The corresponding x540/notices/PACKAGE.copyright files include author notices, terms and upstream information. x540/notices/common-licenses/ supplies the referenced Debian license texts.
++
++| Runtime components | Terms to consult |
++|---|---|
++| libdrm2 and libdrm-amdgpu1 2.4.124-2 | MIT-style libdrm terms |
++| libX11, X11-xcb, Xau, Xdmcp, Xext, Xxf86vm, xshmfence, XCB core and DRI3, GLX, Present, RandR, SHM, Sync, XFixes | Individual X.Org and XCB permissive notices |
++| Wayland client, libffi and Expat | X11, libffi and Expat/MIT terms respectively |
++| zlib and zstd | Zlib and zstd BSD/GPL alternatives. Consult the package notices for individual files. |
++| libelf1t64 | elfutils library LGPL terms and individual component exceptions |
++| libgcc-s1 and libstdc++6 | GCC terms including the GCC Runtime Library Exception where applicable |
++
++Consult [Debian Sources](https://sources.debian.org/) or [Debian Snapshot](https://snapshot.debian.org/) for matching source packages by version, including [elfutils 0.192-4](https://sources.debian.org/src/elfutils/0.192-4/). The full driver source distribution contains Mesa, the Linux modifications and the kit. It does not mirror all third-party toolchain and dependency sources. Before public redistribution, supply corresponding source for any components that require it and review third-party notices. No public release was made.
+diff --git a/X540-Lab/build-apk b/X540-Lab/build-apk
+new file mode 100755
+index 0000000..25403b3
+--- /dev/null
++++ b/X540-Lab/build-apk
+@@ -0,0 +1,33 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++set -euo pipefail
++cd "$(dirname "$0")"
++sdk=${ANDROID_HOME:-../../android-tools}
++tools=${BUILD_TOOLS:-$sdk/build-tools/35.0.0}
++platform=${ANDROID_JAR:-$sdk/platforms/android-35/android.jar}
++if [ ! -x "$tools/aapt2" ]; then tools=$sdk/android-15;fi
++if [ ! -f "$platform" ]; then platform=$sdk/android-35/android.jar;fi
++test -x "$tools/aapt2" && test -s "$platform" || { echo "Android SDK 35 required";exit 2; }
++export LC_ALL=C.UTF-8
++mkdir -p build
++work=$(mktemp -d build/compile.XXXXXXXX)
++mkdir -p "$work"/{classes,gen,dex}
++python3 inputs.py "${1:-inputs/ubuntu-base-24.04.5-base-arm64.tar.gz}" "${2:-inputs/X540-validation-alpha.zip}"
++"$tools/aapt2" compile --dir res -o "$work/res.zip"
++"$tools/aapt2" link --rename-manifest-package org.onelinux.x540lab.alpha3 -I "$platform" --manifest AndroidManifest.xml --java "$work/gen" -A build/assets -0 tar -o "$work/app.apk" "$work/res.zip"
++java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform:$tools/core-lambda-stubs.jar" -d "$work/classes" java/*.java "$work"/gen/org/onelinux/x540lab/R.java
++"$tools/d8" --release --min-api 29 --lib "$platform" --output "$work/dex" "$work"/classes/org/onelinux/x540lab/*.class
++zip -qj "$work/app.apk" "$work/dex/classes.dex"
++"$tools/zipalign" -f -p 4 "$work/app.apk" "$work/aligned.apk"
++umask 077
++keystore=${LAB_KEYSTORE:-build/local.p12}
++if [ ! -f "$keystore" ];then
++ if [ -z "${LAB_PASSWORD:-}" ]; then openssl rand -hex 24 > build/local.password; export LAB_PASSWORD=$(cat build/local.password);fi
++ keytool -genkeypair -keystore "$keystore" -storepass:env LAB_PASSWORD -alias lab -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=X540 Lab private alpha'
++fi
++if [ -z "${LAB_PASSWORD:-}" ];then export LAB_PASSWORD=$(cat build/local.password);fi
++apk=build/X540-Lab-alpha3.apk
++"$tools/apksigner" sign --ks "$keystore" --ks-pass env:LAB_PASSWORD --v4-signing-enabled false --out "$apk" "$work/aligned.apk"
++"$tools/apksigner" verify --verbose --print-certs "$apk"
++"$tools/zipalign" -c -p 4 "$apk"
++sha256sum "$apk"
+diff --git a/X540-Lab/inputs.py b/X540-Lab/inputs.py
+new file mode 100644
+index 0000000..2db0309
+--- /dev/null
++++ b/X540-Lab/inputs.py
+@@ -0,0 +1,31 @@
++# SPDX-License-Identifier: MIT
++"""Build a deterministically ordered, checksum-locked root input."""
++from pathlib import Path
++import os,hashlib,sys,tarfile,io,zipfile
++sha=lambda data:hashlib.sha256(data).hexdigest()
++dest=Path("build/assets")
++dest.mkdir(exist_ok=True,parents=True)
++base=Path(sys.argv[1]).read_bytes()
++with zipfile.ZipFile(sys.argv[2]) as kit:
++    payload=kit.read('payload.tar.gz')
++vals={'BASE':sha(base),'PAYLOAD':sha(payload)}
++assert vals['BASE']=='a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2'
++assert vals['PAYLOAD']==os.environ['LAB_PAYLOAD']
++with tarfile.open(fileobj=io.BytesIO(payload),mode='r:gz') as kit:
++    vals['HELPER']=sha(kit.extractfile('mount-private').read())
++    vals['INSIDE']=sha(kit.extractfile('android.sh').read())
++    vals['MANIFEST']=sha(kit.extractfile('x540/SHA256SUMS').read())
++assert vals['INSIDE']=='8abeccfd5763672c432a7c091c4a35f59b9048adecc1ac54e7f13b7aee554c76'
++assert vals['MANIFEST']==os.environ['LAB_MANIFEST']
++with tarfile.open(dest/'bundle.tar','w',format=tarfile.USTAR_FORMAT) as tar:
++    for name,data in [('base.gz',base),('payload.gz',payload)]:
++        entry=tarfile.TarInfo(name)
++        entry.mode=0o600
++        entry.size=len(data)
++        tar.addfile(entry,io.BytesIO(data))
++vals['BUNDLE']=sha((dest/'bundle.tar').read_bytes())
++script=Path('root.sh').read_text()
++for k,v in vals.items():
++    script=script.replace('@'+k+'@',v)
++(dest/'root.sh').write_text(script)
++print(vals)
+diff --git a/X540-Lab/java/LabProtocol.java b/X540-Lab/java/LabProtocol.java
+new file mode 100644
+index 0000000..9ff3f35
+--- /dev/null
++++ b/X540-Lab/java/LabProtocol.java
+@@ -0,0 +1,35 @@
++// SPDX-License-Identifier: MIT
++package org.onelinux.x540lab;
++
++import java.util.Arrays;
++
++final class LabProtocol {
++    static final String[] STAGES = {"info", "buffers", "offscreen", "threads", "x11"};
++    static boolean supported(String model) {
++        return "SM-X520".equals(model) || model.matches("SM-A566[A-Za-z0-9]*");
++    }
++    static boolean allowed(String stage, int passed, boolean stopped, boolean hasSession) {
++        if (stage.equals("cleanup") || stage.equals("logs")) return hasSession;
++        int pos = Arrays.asList(STAGES).indexOf(stage);
++        return !stopped && pos >= 0 && pos == passed && hasSession == (pos > 0);
++    }
++    static String command(String script, String stage, String id, int node, int display, boolean cookie) {
++        if (!id.matches("[0-9a-f]{32}") || node<128 || node>191 || display<0 || display>999 ||
++            (!Arrays.asList(STAGES).contains(stage) && !stage.equals("logs") && !stage.equals("cleanup")) ||
++            (cookie && !stage.equals("x11"))) throw new IllegalArgumentException("Invalid session parameters");
++        return "sid="+id+"\nstage="+stage+"\nnumber="+node+"\ndisplay=:"+display+
++                "\nhas_cookie="+(cookie?1:0)+"\n"+script;
++    }
++    static final class Result {
++        final String stage;
++        boolean end, checked;
++        Result(String s) {stage=s;}
++        void line(String s) {
++            if (s.equals("END "+stage+" exit=0")) end=true;
++            if (s.equals("CHECKED "+stage) && end) checked=true;
++            if (stage.equals("cleanup") && (s.equals("CLEAN done") || s.equals("CLEAN absent"))) checked=true;
++            if (stage.equals("logs") && s.equals("LOGS end")) checked=true;
++        }
++        boolean ok(int code) {return code == 0 && checked;}
++    }
++}
+diff --git a/X540-Lab/java/MainActivity.java b/X540-Lab/java/MainActivity.java
+new file mode 100644
+index 0000000..ad62f02
+--- /dev/null
++++ b/X540-Lab/java/MainActivity.java
+@@ -0,0 +1,247 @@
++// SPDX-License-Identifier: MIT
++package org.onelinux.x540lab;
++
++import android.app.*;
++import android.content.*;
++import android.graphics.*;
++import android.graphics.drawable.GradientDrawable;
++import android.os.*;
++import android.text.InputType;
++import android.view.*;
++import android.widget.*;
++import java.io.*;
++import java.util.Arrays;
++
++public final class MainActivity extends Activity {
++    private static final int BG=0xff0b121c,CARD=0xff14202e,LINE=0xff273849,INK=0xfff0f6fc,
++        MUTED=0xffadc0d3,FAINT=0xff849bb2,MINT=0xff64e2cb,DARK=0xff0e3639,GOLD=0xffffc786,
++        RED=0xffff9a96,FAIL=0xff44272e,BLUE=0xff93bff7;
++    private static final int MATCH=-1, WRAP=-2;
++    private static final String[] TITLES={"Device info","Buffers & sync","Offscreen draw","Worker upload","X11 presentation"};
++    private static final String[] DETAILS={"SGPU identity, memory and firmware","GTT USWC, PRIME and GPU copy",
++        "GLSL, GPU fence and 4,096 pixels","Mapped uniform buffer and pixel check","Optional • DRI3, GLX and window pixels"};
++    private final TextView[] badges=new TextView[5],indices=new TextView[5];
++    private Session s;
++    private TextView status,count,console,device,logState;
++    private Button run,logs,save,clean,settings,auth;
++    private ScrollView scroll;
++    private LinearLayout xOptions;
++    private Runnable listener;
++    private int node,display;
++    private boolean supported;
++    private long started;
++    private final Handler timer=new Handler(Looper.getMainLooper());
++    private final Runnable tick=new Runnable(){public void run(){
++        if(s.busy){logState.setText("LIVE  "+Math.max(0,(SystemClock.elapsedRealtime()-started)/1000)+"s");timer.postDelayed(this,1000);}
++    }};
++    private int dp(int x){return Math.round(getResources().getDisplayMetrics().density*x);}
++    private LinearLayout box(int direction){
++        LinearLayout l=new LinearLayout(this);
++        l.setOrientation(direction);
++        if(direction==LinearLayout.HORIZONTAL)l.setGravity(Gravity.CENTER_VERTICAL);
++        return l;
++    }
++    private GradientDrawable shape(int color,int radius){
++        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;
++    }
++    private void pad(View v,int x,int y){v.setPadding(dp(x),dp(y),dp(x),dp(y));}
++    private void add(LinearLayout l,View child,int w,int h,int top,float weight){
++        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(w,h,weight);
++        params.topMargin=dp(top);l.addView(child,params);
++    }
++    private void put(LinearLayout l,View v,int gap){add(l,v,MATCH,WRAP,gap,0);}
++    private TextView text(String value,int sp,int color,boolean bold){
++        TextView t=new TextView(this);t.setText(value);t.setTextSize(sp);t.setTextColor(color);
++        if(bold)t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
++        t.setGravity(Gravity.CENTER_VERTICAL);return t;
++    }
++    private TextView tag(String value,int fg,int bg){
++        TextView t=text(value,11,fg,true);t.setGravity(Gravity.CENTER);
++        t.setLetterSpacing(0.06f);t.setBackground(shape(bg,10));pad(t,9,5);return t;
++    }
++    private Button button(String value,View.OnClickListener click){
++        Button b=new Button(this);b.setText(value);b.setAllCaps(false);b.setTextSize(14);
++        b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(dp(48));b.setTextColor(MINT);
++        b.setBackground(shape(LINE,13));pad(b,8,7);b.setOnClickListener(click);
++        b.setStateListAnimator(null);
++        b.setForeground(getDrawable(android.R.drawable.list_selector_background));
++        return b;
++    }
++    private LinearLayout card(){
++        LinearLayout c=box(1);c.setBackground(shape(CARD,20));pad(c,17,17);return c;
++    }
++    private void enable(Button b,boolean yes){b.setEnabled(yes);b.setAlpha(yes?1:.48f);}
++    private void note(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
++    @Override public void onCreate(Bundle state){
++        super.onCreate(state);
++        s=Session.get(this);
++        supported=LabProtocol.supported(Build.MODEL)&&Arrays.asList(Build.SUPPORTED_64_BIT_ABIS).contains("arm64-v8a");
++        node=state==null?s.node():state.getInt("node",s.node());
++        display=state==null?0:state.getInt("display");
++        started=state==null?SystemClock.elapsedRealtime():state.getLong("started");
++        boolean wide=getResources().getConfiguration().screenWidthDp>=870;
++        ScrollView page=new ScrollView(this);page.setBackgroundColor(BG);page.setFillViewport(true);
++        page.setOnApplyWindowInsetsListener((v,i)->{
++            v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),
++                    i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;
++        });
++        LinearLayout main=box(1);int width=getResources().getConfiguration().screenWidthDp;
++        pad(main,Math.max(16,(width-(wide?1100:600))/2),22);page.addView(main);
++        LinearLayout head=box(0);ImageView chip=new ImageView(this);chip.setImageResource(R.drawable.chip);
++        add(head,chip,dp(46),dp(46),0,0);
++        LinearLayout name=box(1);name.setPadding(dp(13),0,0,0);
++        put(name,text("X540 Lab",25,INK,true),0);put(name,text("RadeonSI  /  exp1.2",13,MUTED,false),0);
++        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  03",GOLD,0xff392f26),WRAP,WRAP,0,0);
++        put(main,head,0);
++        LinearLayout hw=box(0);
++        device=text("",14,INK,true);add(hw,device,0,WRAP,0,1);
++        settings=button("Options",v->options());add(hw,settings,dp(94),WRAP,0,0);put(main,hw,18);
++        LinearLayout columns=box(wide?0:1);columns.setGravity(Gravity.TOP);
++        put(main,columns,14);
++        LinearLayout left=card(),right=card();
++        if(wide){
++            add(columns,left,0,WRAP,0,1);add(columns,new View(this),dp(16),1,0,0);
++            add(columns,right,0,WRAP,0,1);
++        }else{put(columns,left,0);put(columns,right,14);}
++        LinearLayout title=box(0);add(title,text("Hardware checks",19,INK,true),0,WRAP,0,1);
++        count=text("",13,MINT,true);add(title,count,WRAP,WRAP,0,0);put(left,title,0);
++        for(int i=0;i<5;i++){
++            View divider=new View(this);divider.setBackgroundColor(LINE);add(left,divider,MATCH,dp(1),13,0);
++            LinearLayout row=box(0);
++            indices[i]=tag("0"+(i+1),FAINT,LINE);pad(indices[i],0,0);
++            add(row,indices[i],dp(34),dp(34),0,0);
++            LinearLayout label=box(1);pad(label,10,0);
++            put(label,text(TITLES[i],15,INK,true),0);put(label,text(DETAILS[i],12,MUTED,false),3);
++            add(row,label,0,WRAP,0,1);
++            badges[i]=text("",12,MUTED,true);add(row,badges[i],WRAP,WRAP,0,0);put(left,row,13);
++        }
++        xOptions=box(1);auth=button("Choose Xauthority (optional)",v->pickAuth());
++        put(xOptions,auth,0);put(left,xOptions,14);
++        status=text("",14,MUTED,false);status.setLineSpacing(dp(2),1);
++        put(left,status,17);
++        run=button("",v->confirm());run.setTextSize(16);run.setTypeface(Typeface.DEFAULT_BOLD);
++        run.setMinHeight(dp(54));put(left,run,14);
++        LinearLayout header=box(0);add(header,text("Session log",19,INK,true),0,WRAP,0,1);
++        logState=text("",12,MINT,true);add(header,logState,WRAP,WRAP,0,0);put(right,header,0);
++        scroll=new ScrollView(this);scroll.setBackground(shape(BG,13));scroll.setNestedScrollingEnabled(true);
++        console=text("",12,0xffc7dae7,false);console.setTypeface(Typeface.MONOSPACE);
++        console.setTextIsSelectable(true);pad(console,12,12);scroll.addView(console);
++        console.setOnTouchListener((v,e)->{scroll.getParent().requestDisallowInterceptTouchEvent(true);return false;});
++        add(right,scroll,MATCH,dp(wide?285:188),14,0);
++        LinearLayout buttons=box(0);
++        save=button("Export log",v->exportLog());
++        logs=button("Recover logs",v->start("logs"));
++        add(buttons,save,0,WRAP,0,1);add(buttons,new View(this),dp(9),1,0,0);add(buttons,logs,0,WRAP,0,1);
++        put(right,buttons,12);
++        clean=button("Remove test environment",v->cleanup());clean.setTextColor(GOLD);
++        clean.setBackground(shape(0xff302b29,12));put(right,clean,10);
++        put(main,text("Ubuntu 24.04 ARM64  •  Mesa 26.1.0  •  ACO",13,MUTED,true),18);
++        TextView footer=text("Use temporary root with SELinux enforcing. Stop after any failure or freeze. Export the log and remove the test environment before uninstalling.",13,FAINT,false);
++        put(main,footer,6);
++        setContentView(page);listener=this::render;
++    }
++    @Override protected void onStart(){super.onStart();s.listener=listener;render();}
++    @Override protected void onStop(){if(s.listener==listener)s.listener=null;timer.removeCallbacks(tick);super.onStop();}
++    @Override protected void onSaveInstanceState(Bundle out){
++        super.onSaveInstanceState(out);out.putInt("node",node);out.putInt("display",display);out.putLong("started",started);
++    }
++    private void render(){
++        int n=s.passed();boolean stopped=s.blocked()&&!s.busy;
++        if(s.exists())node=s.node();
++        device.setText(Build.MODEL+"  •  Android "+Build.VERSION.RELEASE+"\nrenderD"+node+"    /    X11 :"+display);
++        count.setText(n+" / 5 passed");
++        for(int i=0;i<5;i++){
++            boolean active=i==n && supported;
++            boolean working=s.busy&&LabProtocol.STAGES[i].equals(s.action);
++            int color=i<n?MINT:working?GOLD:active&&s.blocked()?RED:active?BLUE:FAINT;
++            badges[i].setText(i<n?"Passed":working?"Running":active&&s.blocked()?"Stopped":active?"Ready":"Locked");
++            badges[i].setTextColor(color);indices[i].setTextColor(color);
++            indices[i].setBackground(shape(i<n?DARK:active&&stopped?FAIL:LINE,11));
++        }
++        status.setTextColor(stopped?RED:s.busy?GOLD:MUTED);
++        status.setText(!supported?"Only ARM64 SM-X520 and SM-A566 models are supported.":
++            s.busy?"Running "+s.action+"… Keep the app open.":s.status());
++        boolean ready=supported&&!s.busy&&!stopped&&n<5;
++        run.setText(!supported?"Unsupported device":s.busy?"Working…":stopped?"Session stopped":
++                n==5?"Checks complete":new String[]{"Run device info","Test buffers","Run offscreen draw","Test worker upload","Test X11 on :"+display}[n]);
++        run.setTextColor(ready?BG:MUTED);run.setBackground(shape(ready?MINT:LINE,14));
++        enable(run,ready);enable(settings,!s.busy);
++        xOptions.setVisibility(n==4&&ready?View.VISIBLE:View.GONE);
++        auth.setText(s.cookie==null?"Choose Xauthority (optional)":"Clear selected Xauthority");
++        enable(save,s.hasLog());enable(logs,s.exists()&&!s.busy);enable(clean,s.exists()&&!s.busy);
++        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
++        timer.removeCallbacks(tick);
++        if(s.busy){getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);tick.run();}
++        else logState.setText(s.hasLog()?"LOCAL":"IDLE");
++        String current=s.recent();
++        if(current.isEmpty())current="Waiting for device info.\n\nRoot has not been requested.\nYour log stays on this device until you export it.";
++        if(!current.contentEquals(console.getText())){
++            console.setText(current);scroll.post(()->scroll.scrollTo(0,console.getHeight()));
++        }
++    }
++    private EditText number(int value){
++        EditText e=new EditText(this);e.setInputType(InputType.TYPE_CLASS_NUMBER);e.setSingleLine(true);
++        e.setText(String.valueOf(value));return e;
++    }
++    private void options(){
++        LinearLayout form=box(1);pad(form,24,8);
++        EditText nd=number(node),ds=number(display);nd.setEnabled(!s.exists());
++        put(form,text("DRM render node number (128–191)",14,INK,true),0);put(form,nd,4);
++        put(form,text("Local X display number (0–999)",14,INK,true),13);put(form,ds,4);
++        put(form,text("Keep 128 unless you know SGPU uses another node. The node stays fixed during a session.",13,MUTED,false),10);
++        new AlertDialog.Builder(this).setTitle("Connection options").setView(form).setNegativeButton("Cancel",null)
++            .setPositiveButton("Save",(d,w)->{
++                try{
++                    int a=Integer.parseInt(nd.getText().toString()),b=Integer.parseInt(ds.getText().toString());
++                    if(a<128||a>191||b<0||b>999)throw new NumberFormatException();
++                    node=a;display=b;render();
++                }catch(NumberFormatException e){note("Invalid number. Settings unchanged.");}
++            }).show();
++    }
++    private void confirm(){
++        int i=s.passed(); if(i>=5 || s.busy || s.blocked() || !supported)return;
++        if(i==0 && getFilesDir().getUsableSpace()<500L*1024*1024){note("Free at least 500 MiB before starting.");return;}
++        String[] messages={
++            "Allow temporary root to unpack a private Ubuntu environment under /data/local/tmp and query renderD"+node+". This stage does not draw. Save work before starting.",
++            "First GPU submission. Copy four bytes on the graphics ring and check the fence and memory. Android may freeze or reboot. Save work and review the info log first.",
++            "This is the first GPU draw. Experimental commands could freeze or reboot Android. Save all work. Continue only after a clean buffer test.",
++            "A worker writes a mapped buffer before a second shader draw. Stop at any corruption or instability.",
++            "Requires your own trusted, authenticated local X server on :"+display+" with DRI3 and Present. The stock Xvfb desktop is unsuitable. Leave the test window unobscured. A GPU fault may freeze Android."};
++        new AlertDialog.Builder(this).setTitle(TITLES[i]).setMessage(messages[i]+"\n\nOnly this check will run.")
++            .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->start(LabProtocol.STAGES[i])).show();
++    }
++    private void start(String name){
++        started=SystemClock.elapsedRealtime();
++        try{s.start(name,node,display);}catch(RuntimeException e){note(e.getMessage());}
++    }
++    private void cleanup(){
++        new AlertDialog.Builder(this).setTitle("Remove temporary files?")
++            .setMessage("Save your log first. Root will remove this session’s Ubuntu directory and device-side results. The app transcript stays here. Do not retry a hung test.")
++            .setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->start("cleanup")).show();
++    }
++    private void exportLog(){
++        Intent pick=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
++            .setType("text/plain").putExtra(Intent.EXTRA_TITLE,"x540-logs.txt");
++        startActivityForResult(pick,1);
++    }
++    private void pickAuth(){
++        if(s.cookie!=null){Arrays.fill(s.cookie,(byte)0);s.cookie=null;render();return;}
++        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),2);
++    }
++    @Override protected void onActivityResult(int request,int result,Intent data){
++        super.onActivityResult(request,result,data);
++        if(result!=RESULT_OK||data==null||data.getData()==null)return;
++        if(request==1){s.save(data.getData(),this::note);return;}
++        if(request==2){
++            new Thread(()->{
++                try(InputStream in=getContentResolver().openInputStream(data.getData())){
++                    byte[] b=new byte[65537];int total=0,n;
++                    while(total<b.length&&(n=in.read(b,total,b.length-total))>0)total+=n;
++                    if(total==0||total==b.length)throw new IOException();
++                    byte[] cookie=Arrays.copyOf(b,total);Arrays.fill(b,(byte)0);
++                    runOnUiThread(()->{if(!s.busy&&s.passed()==4){s.cookie=cookie;if(s.listener!=null)s.listener.run();}});
++                }catch(Exception e){runOnUiThread(()->note("Select a readable Xauthority file, up to 64 KiB."));}
++            },"read-cookie").start();
++        }
++    }
++}
+diff --git a/X540-Lab/java/Session.java b/X540-Lab/java/Session.java
+new file mode 100644
+index 0000000..4fcdcfb
+--- /dev/null
++++ b/X540-Lab/java/Session.java
+@@ -0,0 +1,181 @@
++// SPDX-License-Identifier: MIT
++package org.onelinux.x540lab;
++
++import android.content.Context;
++import android.content.SharedPreferences;
++import android.os.Build;
++import android.os.Handler;
++import android.os.Looper;
++import java.io.*;
++import java.nio.charset.StandardCharsets;
++import java.util.Date;
++import java.util.UUID;
++import java.util.concurrent.*;
++import java.util.function.Consumer;
++
++/** Process-wide state. An activity recreation never starts or duplicates a test. */
++final class Session {
++    private static Session instance;
++    static Session get(Context c) {
++        if (instance==null) instance=new Session(c.getApplicationContext());
++        return instance;
++    }
++    private final Context app;
++    private final SharedPreferences prefs;
++    private final Handler ui=new Handler(Looper.getMainLooper());
++    private final ExecutorService worker=Executors.newSingleThreadExecutor();
++    private final File log;
++    private final StringBuilder tail=new StringBuilder();
++    Runnable listener;
++    boolean busy;
++    String action="";
++    byte[] cookie;
++    private boolean updatePosted;
++
++    private Session(Context c) {
++        app=c;
++        prefs=app.getSharedPreferences("private-run",Context.MODE_PRIVATE);
++        log=new File(c.getFilesDir(),"x540-logs.txt");
++        if (log.exists()) {
++            try (RandomAccessFile f=new RandomAccessFile(log,"r")) {
++                int n=(int)Math.min(16000,f.length());
++                byte[] b=new byte[n]; f.seek(f.length()-n); f.readFully(b);
++                tail.append(new String(b,StandardCharsets.UTF_8));
++            } catch(IOException e) {tail.append("Previous transcript unavailable. Use Recover logs.\n");}
++        }
++    }
++    String id(){return prefs.getString("id","");}
++    boolean exists(){return !id().isEmpty();}
++    int node(){return prefs.getInt("node",128);}
++    int passed(){return prefs.getInt("passed",0);}
++    boolean blocked(){return prefs.getBoolean("stop",false);}
++    boolean hasLog(){return log.length()>0;}
++    String status(){return prefs.getString("status","No tests run. Root is requested only when you continue.");}
++    synchronized String recent(){return tail.toString();}
++    private void refresh(){if(listener!=null)listener.run();}
++    synchronized void write(String line) throws IOException {
++        byte[] bytes=(line+"\n").getBytes(StandardCharsets.UTF_8);
++        try(FileOutputStream file=new FileOutputStream(log,true)) {
++            file.write(bytes);
++            if(line.startsWith("BEGIN ") || line.startsWith("START ") || line.startsWith("END ") ||
++               line.startsWith("==") || line.startsWith("STOP")) file.getFD().sync();
++        }
++        tail.append(line).append('\n');
++        if(tail.length()>16000) tail.delete(0,tail.length()-16000);
++        if(!updatePosted){
++            updatePosted=true;
++            ui.postDelayed(()->{synchronized(Session.this){updatePosted=false;}refresh();},130);
++        }
++    }
++    void save(android.net.Uri target,Consumer<String> complete){
++        new Thread(()->{
++            try(InputStream in=new FileInputStream(log);
++                OutputStream out=app.getContentResolver().openOutputStream(target,"wt")){
++                if(out==null)throw new IOException("No output file");
++                copy(in,out);
++            }catch(Exception e){ui.post(()->complete.accept("Export failed. "+e.getMessage()));return;}
++            ui.post(()->complete.accept("Transcript saved"));
++        },"export").start();
++    }
++    private static void copy(InputStream in,OutputStream out)throws IOException{
++        byte[] buf=new byte[65536];
++        for(int n;(n=in.read(buf))!=-1;)out.write(buf,0,n);
++    }
++    private String script()throws IOException{
++        try(InputStream in=app.getAssets().open("root.sh");ByteArrayOutputStream b=new ByteArrayOutputStream()){
++            copy(in,b);return b.toString("UTF-8");
++        }
++    }
++    void start(String name,int number,int display){
++        if(busy || !LabProtocol.allowed(name,passed(),blocked(),exists()))return;
++        final boolean aux=name.equals("logs")||name.equals("cleanup");
++        final byte[] auth=name.equals("x11")?cookie:null;
++        final String sid=exists()?id():UUID.randomUUID().toString().replace("-","");
++        final int chosen=exists()?node():number;
++        String args=LabProtocol.command("",name,sid,chosen,display,auth!=null);
++        if(!aux){
++            // Commit a stop record BEFORE asking su. Only a verified success clears it.
++            if(!prefs.edit().putString("id",sid).putInt("node",chosen).putBoolean("stop",true)
++                    .putString("status","Interrupted during "+name+". Save logs. Do not retry.").commit()){
++                throw new IllegalStateException("Could not save start marker");
++            }
++        }
++        busy=true; action=name; cookie=null; refresh();
++        worker.execute(()->{
++            LabProtocol.Result result=new LabProtocol.Result(name);
++            int code=-1;
++            try{
++                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 3 =====");
++                write(Build.MODEL+"  "+Build.DISPLAY+"  renderD"+chosen);
++                if(name.equals("x11"))write("Local display :"+display);
++                write("Requesting temporary root");
++                code=run(args+script(),result,auth);
++                write("Root exit="+code+"   evidence="+result.checked);
++            }catch(Exception e){
++                code=-1;
++                try{write("STOP "+e.getClass().getSimpleName()+" "+e.getMessage());}catch(IOException ignored){}
++            }finally{
++                if(auth!=null)java.util.Arrays.fill(auth,(byte)0);
++            }
++            final int rc=code;
++            ui.post(()->{
++                boolean ok=result.ok(rc);
++                SharedPreferences.Editor edit=prefs.edit();
++                if(!aux && ok){
++                    edit.putInt("passed",passed()+1).putBoolean("stop",false);
++                }
++                if(name.equals("cleanup") && ok)edit.clear();
++                String message;
++                if(!ok){
++                    message=name+" stopped • exit "+rc+". "+(aux?"See the transcript.":"Export logs. Do not retry.");
++                }else if(name.equals("cleanup"))message="Temporary files removed. Your transcript is retained.";
++                else if(name.equals("logs"))message="Device logs appended. Export the transcript.";
++                else if(name.equals("info"))message="Device info passed. Review the log before continuing.";
++                else if(name.equals("buffers"))message="Buffers passed. GPU drawing is still untested.";
++                else if(name.equals("offscreen"))message="Shader, fence and 4,096 pixels passed. Review before worker testing.";
++                else if(name.equals("threads"))message="Worker upload passed. X11 is optional.";
++                else message="GLX swap and X11 window pixels passed.";
++                if(!edit.putString("status",message).commit()){
++                    prefs.edit().putBoolean("stop",true).putString("status","Cannot save results. Stop testing.").apply();
++                }
++                busy=false; action="";refresh();
++            });
++        });
++    }
++
++    private int run(String cmd,LabProtocol.Result result,byte[] cookieBytes)throws Exception {
++        Process process=new ProcessBuilder("su","-c",cmd).redirectErrorStream(true).start();
++        ExecutorService pipes=Executors.newFixedThreadPool(2);
++        try{
++            Future<Void> reader=pipes.submit(()->{
++                try(BufferedReader in=new BufferedReader(new InputStreamReader(process.getInputStream(),StandardCharsets.UTF_8))){
++                    for(String line;(line=in.readLine())!=null;){
++                        write(line);
++                        result.line(line);
++                    }
++                }
++                return null;
++            });
++            Future<Void> writer=pipes.submit(()->{
++                try(OutputStream out=process.getOutputStream()){
++                    if(result.stage.equals("info")){
++                        try(InputStream in=app.getAssets().open("bundle.tar")){copy(in,out);}
++                    }else if(cookieBytes!=null) out.write(cookieBytes);
++                }
++                return null;
++            });
++            int limit=result.stage.equals("info")?210:105;
++            if(!process.waitFor(limit,TimeUnit.SECONDS)){
++                write("STOP Root client timed out. A kernel operation may still be running. Do not retry.");
++                return 124;
++            }
++            int rc=process.exitValue();
++            reader.get(6,TimeUnit.SECONDS);
++            if(rc==0)writer.get(6,TimeUnit.SECONDS);
++            return rc;
++        }finally{
++            if(process.isAlive())process.destroyForcibly();
++            pipes.shutdownNow();
++        }
++    }
++}
+diff --git a/X540-Lab/res/drawable/chip.xml b/X540-Lab/res/drawable/chip.xml
+new file mode 100644
+index 0000000..686e9fe
+--- /dev/null
++++ b/X540-Lab/res/drawable/chip.xml
+@@ -0,0 +1,8 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
++    <path android:fillColor="#153F46" android:pathData="M15,0H49Q64,0 64,15V49Q64,64 49,64H15Q0,64 0,49V15Q0,0 15,0"/>
++    <path android:strokeColor="#63E5CD" android:strokeWidth="3" android:strokeLineCap="round"
++        android:pathData="M22,16V10M32,16V10M42,16V10M22,48V54M32,48V54M42,48V54M16,22H10M16,32H10M16,42H10M48,22H54M48,32H54M48,42H54"/>
++    <path android:fillColor="#61E4CB" android:pathData="M20,15H44Q49,15 49,20V44Q49,49 44,49H20Q15,49 15,44V20Q15,15 20,15"/>
++    <path android:fillColor="#0A1F2A" android:pathData="M21,22H28L32,28L36,22H43L36,32L43,42H36L32,36L28,42H21L28,32Z"/>
++</vector>
+diff --git a/X540-Lab/res/values/styles.xml b/X540-Lab/res/values/styles.xml
+new file mode 100644
+index 0000000..40531e3
+--- /dev/null
++++ b/X540-Lab/res/values/styles.xml
+@@ -0,0 +1,11 @@
++<resources>
++    <style name="Lab" parent="android:style/Theme.Material.NoActionBar">
++        <item name="android:windowBackground">#0B121C</item>
++        <item name="android:colorAccent">#64E2CB</item>
++        <item name="android:fontFamily">sans</item>
++        <item name="android:windowLightStatusBar">false</item>
++        <item name="android:windowLightNavigationBar">false</item>
++        <item name="android:windowNoTitle">true</item>
++        <item name="android:windowActionModeOverlay">true</item>
++    </style>
++</resources>
+diff --git a/X540-Lab/root.sh b/X540-Lab/root.sh
+new file mode 100644
+index 0000000..4890962
+--- /dev/null
++++ b/X540-Lab/root.sh
+@@ -0,0 +1,137 @@
++# SPDX-License-Identifier: MIT
++# Run by su -c with validated assignments from LabProtocol. stdin contains data only.
++set -eu
++umask 077
++export PATH=/system/bin:/system/xbin:/vendor/bin
++unset LD_LIBRARY_PATH LD_PRELOAD
++fail() { echo "STOP $2" >&2; exit "$1"; }
++[ "$(id -u)" = 0 ] || fail 77 'Temporary root denied'
++case "$sid" in ''|*[!0-9a-f]*) exit 2;; esac
++[ "${#sid}" -eq 32 ] || exit 2
++case "$stage" in info|buffers|offscreen|threads|x11|logs|cleanup) ;; *) exit 2;; esac
++dir=/data/local/tmp/x540-app-$sid
++node=/dev/dri/renderD$number
++r=$dir/root
++t=$r/opt/x540-test
++model=$(getprop ro.product.model)
++policy=$(getenforce)
++echo "Device $model   SELinux $policy   uid $(id -u)"
++case "$stage" in
++ logs|cleanup) ;;
++ *)
++  case "$model" in SM-X520|SM-A566*) ;; *) fail 77 'Unsupported device';; esac
++  [ "$policy" = Enforcing ] || fail 77 'Keep SELinux Enforcing'
++  [ "$(uname -m)" = aarch64 ] || fail 77 'ARM64 kernel required'
++  [ "$(cat /sys/fs/selinux/enforce)" = 1 ] || fail 77 'Cannot confirm enforcing mode'
++  [ -c "$node" ] || { ls -lZ /dev/dri || :; fail 66 "Missing $node"; }
++  ;;
++esac
++[ -d /data/local/tmp ] && [ -x /data/local/tmp ] || fail 77 'No access to temporary workspace'
++if [ "$stage" = info ]; then
++ mkdir -m 700 "$dir" || fail 75 'Cannot create private session'
++ echo x540-disposable > "$dir/.owned"
++elif [ "$stage" = cleanup ] && [ ! -e "$dir" ] && [ ! -L "$dir" ]; then
++ echo 'CLEAN absent'
++ exit 0
++fi
++[ ! -L "$dir" ] && cd -P "$dir" || fail 75 'Missing or unsafe session'
++[ "$(pwd -P)" = "$dir" ] && [ "$(stat -c %u:%a .)" = 0:700 ] &&
++ [ ! -L .owned ] && [ "$(cat .owned)" = x540-disposable ] && [ ! -L root ] ||
++ fail 75 'Session identity mismatch'
++boot=$(cat /proc/sys/kernel/random/boot_id)
++[ -n "$boot" ] || fail 75 'Boot identity unavailable'
++if [ "$stage" = logs ]; then
++ for file in "$t"/logs/*; do
++  [ -f "$file" ] && [ ! -L "$file" ] || continue
++  echo "===== ${file##*/} ====="
++  cat "$file"
++ done
++ echo 'LOGS end'
++ exit 0
++fi
++if [ "$stage" = cleanup ]; then
++ if [ -d .active ]; then
++  [ -s boot ] && [ "$(cat boot)" != "$boot" ] || fail 75 'Busy or interrupted. Preserve logs and reboot before cleanup.'
++  rmdir .active
++ fi
++ mkdir .active || fail 75 'Busy session'
++ if grep -F "$dir/" /proc/self/mountinfo >/dev/null; then
++  rmdir .active
++  fail 75 'Refusing to delete mounted tree'
++ else
++  rc=$?
++  [ "$rc" = 1 ] || fail 75 'Cannot verify mount state'
++ fi
++ # Only private, named items under the checked directory. Never follow external paths.
++ rm -rf ./root
++ rm -f ./bundle.tar ./base.gz ./payload.gz ./cookie ./.ready ./boot ./node
++ rmdir .active
++ rm -f ./.owned
++ cd /
++ rmdir "$dir"
++ echo 'CLEAN done'
++ exit 0
++fi
++if [ "$stage" = info ]; then
++ echo "$boot" > boot
++ echo "$node" > node
++else
++ [ -f .ready ] && [ "$(cat boot)" = "$boot" ] && [ "$(cat node)" = "$node" ] ||
++ fail 75 'Boot or node changed. Export logs and clean up.'
++fi
++mkdir .active || fail 75 'Session already active or interrupted'
++trap 'rm -f ./cookie; rmdir .active' EXIT
++if [ "$stage" = info ]; then
++ echo 'Receiving embedded Ubuntu Base and RadeonSI'
++ cat >bundle.tar
++ echo '@BUNDLE@  bundle.tar' | sha256sum -c -
++ tar -xf bundle.tar
++ rm -f bundle.tar
++ echo '@BASE@  base.gz' | sha256sum -c -
++ echo '@PAYLOAD@  payload.gz' | sha256sum -c -
++ echo 'Extracting private ARM64 filesystem'
++ mkdir root
++ tar -xzf base.gz -C root
++ mkdir -p "$t"
++ tar -xzf payload.gz -C "$t"
++ rm -f base.gz payload.gz
++ mkdir -p "$t/logs"
++ {
++  uname -srm
++  for prop in ro.product.model ro.soc.model ro.build.version.release ro.build.version.security_patch ro.build.PDA ro.build.display.id ro.build.version.incremental; do
++   echo "$prop=$(getprop "$prop")"
++  done
++  getenforce
++  ls -lZ /dev/dri || :
++  for entry in /sys/class/drm/renderD*/device; do
++   [ -d "$entry" ] || continue
++   echo "$entry driver=$(readlink "$entry/driver" || :)"
++   grep '^DRIVER=' "$entry/uevent" || :
++  done
++ } > "$t/logs/android.txt" 2>&1
++ cat "$t/logs/android.txt"
++ echo ready >.ready
++fi
++echo '@INSIDE@  root/opt/x540-test/android.sh' | sha256sum -c -
++echo '@HELPER@  root/opt/x540-test/mount-private' | sha256sum -c -
++echo '@MANIFEST@  root/opt/x540-test/x540/SHA256SUMS' | sha256sum -c -
++auth=''
++socket=''
++if [ "$stage" = x11 ]; then
++ if [ "$has_cookie" = 1 ]; then
++  cat >cookie
++  [ -s cookie ] || fail 78 'Empty Xauthority'
++  auth=$dir/cookie
++ fi
++ candidate=/data/local/tmp/.X11-unix/X${display#:}
++ if [ -S "$candidate" ] && [ ! -L "$candidate" ]; then socket=$candidate; fi
++fi
++export dir node stage display socket auth
++export action=inside
++lib=$r/usr/lib/aarch64-linux-gnu
++echo "Entering isolated namespace for $stage on $node"
++rc=0
++"$lib/ld-linux-aarch64.so.1" --library-path "$lib" "$r/usr/bin/unshare" --mount --propagation private /system/bin/sh "$t/android.sh" || rc=$?
++[ "$rc" = 0 ] || fail "$rc" "Namespace or $stage failed with exit $rc"
++[ "$(cat "$t/logs/$stage.process-exit")" = 0 ] && [ "$(cat "$t/logs/$stage.exit")" = 0 ] || fail 65 'Missing proof of completion'
++echo "CHECKED $stage"
+diff --git a/X540-Lab/runtime.txt b/X540-Lab/runtime.txt
+new file mode 100644
+index 0000000..cb6e1ea
+--- /dev/null
++++ b/X540-Lab/runtime.txt
+@@ -0,0 +1,25 @@
++libdrm.so.2 libdrm2 2.4.124-2
++libexpat.so.1 libexpat1 2.9.0-1~deb13u1
++libz.so.1 zlib1g 1:1.3.dfsg+really1.3.1-1+deb13u1
++libzstd.so.1 libzstd1 1.5.7+dfsg-1
++libxcb.so.1 libxcb1 1.17.0-2+b1
++libxcb-randr.so.0 libxcb-randr0 1.17.0-2+b1
++libelf.so.1 libelf1t64 0.192-4
++libdrm_amdgpu.so.1 libdrm-amdgpu1 2.4.124-2
++libxcb-dri3.so.0 libxcb-dri3-0 1.17.0-2+b1
++libxcb-present.so.0 libxcb-present0 1.17.0-2+b1
++libxcb-sync.so.1 libxcb-sync1 1.17.0-2+b1
++libxshmfence.so.1 libxshmfence1 1.3.3-1
++libxcb-xfixes.so.0 libxcb-xfixes0 1.17.0-2+b1
++libstdc++.so.6 libstdc++6 14.2.0-19
++libgcc_s.so.1 libgcc-s1 14.2.0-19
++libXau.so.6 libxau6 1:1.0.11-1
++libXdmcp.so.6 libxdmcp6 1:1.1.5-1
++libX11.so.6 libx11-6 2:1.8.12-1
++libxcb-glx.so.0 libxcb-glx0 1.17.0-2+b1
++libX11-xcb.so.1 libx11-xcb1 2:1.8.12-1
++libXext.so.6 libxext6 2:1.3.4-1+b3
++libXxf86vm.so.1 libxxf86vm1 1:1.1.4-1+b4
++libxcb-shm.so.0 libxcb-shm0 1.17.0-2+b1
++libwayland-client.so.0 libwayland-client0 1.23.1-3
++libffi.so.8 libffi8 3.4.8-2
+diff --git a/X540-Lab/test b/X540-Lab/test
+new file mode 100755
+index 0000000..966709d
+--- /dev/null
++++ b/X540-Lab/test
+@@ -0,0 +1,8 @@
++#!/bin/bash
++set -euo pipefail
++cd "$(dirname "$0")"
++mkdir -p build/test
++java -m jdk.compiler/com.sun.tools.javac.Main -d build/test java/LabProtocol.java tests/ProtocolTest.java
++java -cp build/test org.onelinux.x540lab.ProtocolTest
++python3 -u tests/simulate.py
++python3 -u tests/controller.py
+diff --git a/X540-Lab/tests/ProtocolTest.java b/X540-Lab/tests/ProtocolTest.java
+new file mode 100644
+index 0000000..e848595
+--- /dev/null
++++ b/X540-Lab/tests/ProtocolTest.java
+@@ -0,0 +1,37 @@
++package org.onelinux.x540lab;
++import java.nio.file.*;
++import java.util.Arrays;
++
++public final class ProtocolTest {
++    static void check(boolean b){if(!b)throw new AssertionError();}
++    static void bad(Runnable r){
++        try{r.run();}catch(IllegalArgumentException expected){return;}
++        throw new AssertionError("Invalid input accepted");
++    }
++    public static void main(String[] args)throws Exception{
++        String script=Files.readString(Path.of("build/assets/root.sh"));
++        String sid="0123456789abcdef0123456789abcdef";
++        String[] commands={"info","buffers","offscreen","threads","x11","logs","cleanup"};
++        for(String c:commands){
++            for(int i=0;i<=5;i++)for(boolean stop:new boolean[]{false,true})for(boolean session:new boolean[]{false,true}){
++                boolean allowed=LabProtocol.allowed(c,i,stop,session);
++                if(c.equals("logs")||c.equals("cleanup")) check(allowed==session);
++                else check(allowed==(!stop&&i<5&&commands[i].equals(c)&&session==(i>0)));
++            }
++            Files.writeString(Path.of("build/test/"+c),LabProtocol.command(script,c,sid,128,0,c.equals("x11")));
++            if(c.equals("logs")||c.equals("cleanup"))continue;
++            LabProtocol.Result r=new LabProtocol.Result(c);
++            check(!r.ok(0));r.line("CHECKED "+c);check(!r.ok(0));
++            r.line("END "+c+" exit=0");check(!r.ok(0));r.line("CHECKED "+c);
++            check(r.ok(0));check(!r.ok(124));check(!r.ok(1));
++        }
++        check(LabProtocol.supported("SM-X520")&&LabProtocol.supported("SM-A566E")&&!LabProtocol.supported("SM-X526"));
++        bad(()->LabProtocol.command(script,"foo",sid,128,0,false));
++        bad(()->LabProtocol.command(script,"info",sid+";",128,0,false));
++        bad(()->LabProtocol.command(script,"info",sid,127,0,false));
++        bad(()->LabProtocol.command(script,"x11",sid,192,0,false));
++        bad(()->LabProtocol.command(script,"x11",sid,128,1000,false));
++        bad(()->LabProtocol.command(script,"offscreen",sid,128,0,true));
++        System.out.println("PASS stage order, persisted stops, root input validation, evidence and exit gates");
++    }
++}
+diff --git a/X540-Lab/tests/controller.py b/X540-Lab/tests/controller.py
+new file mode 100644
+index 0000000..2b31bff
+--- /dev/null
++++ b/X540-Lab/tests/controller.py
+@@ -0,0 +1,105 @@
++"""Run the real Session class on a host JVM. Android storage and su are local test doubles."""
++import os,subprocess as sp,tempfile
++from pathlib import Path
++assert os.geteuid()!=0
++src={
++'android/os/Handler.java':'''package android.os;
++public class Handler {
++ public Handler(Looper l){}
++ public void post(Runnable r){r.run();}
++ public void postDelayed(Runnable r,int ms){r.run();}
++}''',
++'android/os/Looper.java':'package android.os; public class Looper {public static Looper getMainLooper(){return null;}}',
++'android/os/Build.java':'package android.os; public class Build {public static String MODEL="SM-X520",DISPLAY="fixture";}',
++'android/net/Uri.java':'package android.net; public class Uri {}',
++'android/content/Context.java':'''package android.content;
++import java.io.*;
++public class Context {
++ public static final int MODE_PRIVATE=0;
++ public final SharedPreferences p=new SharedPreferences();
++ public Context getApplicationContext(){return this;}
++ public SharedPreferences getSharedPreferences(String k,int x){return p;}
++ public File getFilesDir(){return new File(".");}
++ public Context getAssets(){return this;}
++ public Context getContentResolver(){return this;}
++ public InputStream open(String name)throws IOException{return new FileInputStream("assets/"+name);}
++ public OutputStream openOutputStream(android.net.Uri u,String flags)throws IOException{return new FileOutputStream("export.txt");}
++}''',
++'android/content/SharedPreferences.java':'''package android.content;
++import java.util.*;
++public class SharedPreferences {
++ Map<String,Object> data=new HashMap<>();
++ public String getString(String k,String d){return (String)data.getOrDefault(k,d);}
++ public boolean getBoolean(String k,boolean d){return (Boolean)data.getOrDefault(k,d);}
++ public int getInt(String k,int d){return (Integer)data.getOrDefault(k,d);}
++ public Editor edit(){return new Editor();}
++ public class Editor{
++  Map<String,Object> edits=new HashMap<>();boolean clear=false;
++  public Editor putString(String k,String v){edits.put(k,v);return this;}
++  public Editor putBoolean(String k,boolean v){edits.put(k,v);return this;}
++  public Editor putInt(String k,int v){edits.put(k,v);return this;}
++  public Editor clear(){clear=true;return this;}
++  public boolean commit(){if(clear)data.clear();data.putAll(edits);return true;}
++  public void apply(){commit();}
++ }
++}''',
++'Check.java':'''package org.onelinux.x540lab;
++import android.content.Context;
++import java.nio.file.*;
++import java.util.concurrent.*;
++public final class Check {
++ static void require(boolean v){if(!v)throw new AssertionError();}
++ static void run(Session s,String stage)throws Exception {
++  CountDownLatch latch=new CountDownLatch(1);
++  s.listener=()->{if(!s.busy)latch.countDown();};
++  s.start(stage,128,0);
++  require(latch.await(20,TimeUnit.SECONDS));
++ }
++ public static void main(String[] args)throws Exception{
++  Context ctx=new Context();
++  Session s=Session.get(ctx);
++  s.start("buffers",128,0);require(!s.busy && !s.exists());
++  run(s,"info");
++  require(s.exists() && s.passed()==1 && !s.blocked());
++  run(s,"buffers");require(s.passed()==2);
++  run(s,"offscreen");require(s.blocked() && s.passed()==2);
++  s.start("x11",128,0);require(!s.busy);
++  s.start("offscreen",128,0);require(!s.busy);
++  run(s,"logs");require(s.blocked() && s.recent().contains("fixture-device-log"));
++  CountDownLatch export=new CountDownLatch(1);
++  s.save(null,msg->export.countDown());
++  require(export.await(5,TimeUnit.SECONDS));
++  require(Files.readString(Path.of("export.txt")).contains("Root exit=124"));
++  run(s,"cleanup");require(!s.exists() && s.passed()==0 && s.hasLog());
++  require(Files.readAllLines(Path.of("calls")).equals(java.util.List.of("info","buffers","offscreen","logs","cleanup")));
++  System.out.println("PASS JVM controller, full binary pipe, failure lockout, no retries, recovery, export and cleanup");
++  System.exit(0);
++ }
++}'''
++}
++with tempfile.TemporaryDirectory() as tmp:
++    t=Path(tmp)
++    (t/'assets').symlink_to(Path('build/assets').resolve())
++    for name,value in src.items():
++        p=t/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(value)
++    exe=t/'su'
++    exe.write_text("""#!/usr/bin/env python3
++# Never evaluate a root command. Record only the action and validate its binary stream.
++import re,sys,hashlib
++from pathlib import Path
++assert sys.argv[1]=='-c'
++stage=re.search(r'^stage=([a-z0-9]+)$',sys.argv[2],re.M)[1]
++with open('calls','a') as f:f.write(stage+'\\n')
++data=sys.stdin.buffer.read()
++if stage=='info':
++ assert len(data)>38000000
++ assert hashlib.sha256(data).hexdigest() in sys.argv[2]
++else:assert not data
++if stage=='offscreen':print('STOP simulated timeout');sys.exit(124)
++if stage=='logs':print('fixture-device-log');print('LOGS end')
++elif stage=='cleanup':print('CLEAN done')
++else:print('END '+stage+' exit=0');print('CHECKED '+stage)
++""")
++    exe.chmod(0o700)
++    sp.run(['java','-m','jdk.compiler/com.sun.tools.javac.Main','-d',tmp,'java/Session.java','java/LabProtocol.java',*[str(t/n) for n in src]],check=True)
++    sp.run(['java','-cp',tmp,'org.onelinux.x540lab.Check'],cwd=tmp,env=dict(os.environ,PATH=tmp+':'+os.environ['PATH']),check=True,timeout=40)
+diff --git a/X540-Lab/tests/simulate.py b/X540-Lab/tests/simulate.py
+new file mode 100644
+index 0000000..839e142
+--- /dev/null
++++ b/X540-Lab/tests/simulate.py
+@@ -0,0 +1,83 @@
++# SPDX-License-Identifier: MIT
++"""Unprivileged Linux only. Replay APK stdin, root session and actual validation runner with stubbed device calls."""
++import os,subprocess,tempfile,hashlib,tarfile,io,zipfile,shlex
++from pathlib import Path
++assert os.geteuid()!=0,'Run host tests without root'
++build=Path('build')
++apk=zipfile.ZipFile(build/'X540-Lab-alpha3.apk')
++bundle=apk.read('assets/bundle.tar')
++shell=apk.read('assets/root.sh').decode()
++assert shell==(build/'assets/root.sh').read_text() and '@BUNDLE@' not in shell
++assert not any(n.startswith('lib/') for n in apk.namelist())
++assert apk.read('classes.dex').startswith(b'dex\n')
++with tarfile.open(fileobj=io.BytesIO(bundle)) as f:
++    assert f.getnames()==['base.gz','payload.gz']
++    for n in f.getnames():
++        assert hashlib.sha256(f.extractfile(n).read()).hexdigest() in shell
++print('PASS APK dex, assembly, pinned ARM64 archive digests')
++with tempfile.TemporaryDirectory() as work:
++    w=Path(work)
++    sid='0123456789abcdef0123456789abcdef'
++    tree=w/('x540-app-'+sid)
++    kit=tree/'root/opt/x540-test'
++    boot=w/'boot-id'
++    boot.write_text('fixture-boot')
++    enforced=w/'enforcing'
++    enforced.write_text('1')
++    (w/'outside').write_text('preserve')
++    def simulate(stage,rc,stdin=b'',policy='Enforcing',model='SM-X520',uid='0',device=True,mount_rc=0):
++        cmd=(build/'test'/stage).read_text()
++        assert cmd.endswith(shell)
++        subprocess.run(['sh','-n'],input=cmd.encode(),check=True)
++        cmd=cmd.replace('/data/local/tmp',work).replace('/proc/sys/kernel/random/boot_id',str(boot))
++        cmd=cmd.replace('/sys/fs/selinux/enforce',str(enforced)).replace('/dev/dri/renderD$number','/dev/null' if device else '/no-render-node')
++        cmd=cmd.replace('/system/bin:/system/xbin:/vendor/bin','/usr/bin:/bin')
++        cmd=cmd.replace('$(id -u)',uid).replace('$(uname -m)','aarch64').replace('= 0:700 ]','= '+str(os.getuid())+':700 ]')
++        cmd=cmd.replace('set -eu','set -eu\ngetprop(){ echo '+model+'; }\ngetenforce(){ echo '+policy+'; }')
++        # Run the included namespace script's guards, stopping before any mount.
++        # The real shader, buffer and DRI3 executables never run in this fixture.
++        boundary='"$lib/ld-linux-aarch64.so.1" --library-path "$lib" "$r/usr/bin/unshare" --mount --propagation private /system/bin/sh "$t/android.sh"'
++        assert cmd.count(boundary)==1
++        cmd=cmd.replace(boundary,'python3 '+shlex.quote(str(Path('tests/stub.py').resolve())))
++        assert '/system/bin/sh' not in cmd and '/data/local/tmp' not in cmd
++        res=subprocess.run(['sh','-c',cmd],input=stdin,env=dict(os.environ,MOCK_MOUNT_RC=str(mount_rc)),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=40)
++        text=res.stdout.decode()
++        assert res.returncode==rc,(stage,res.returncode,rc,text[-1100:])
++        return text
++    assert 'Temporary root denied' in simulate('info',77,uid='2000')
++    assert 'Unsupported device' in simulate('info',77,model='SM-X710')
++    assert 'Keep SELinux' in simulate('info',77,policy='Permissive')
++    assert 'Missing /no-render-node' in simulate('info',66,device=False)
++    assert not tree.exists()
++    print('PASS root, model, enforcing and missing-device guards')
++    simulate('info',1,b'tampered')
++    assert not (tree/'root').exists()
++    assert 'CLEAN done' in simulate('cleanup',0)
++    print('PASS damaged stdin refused before extraction')
++    failed=simulate('info',74,bundle,mount_rc=74)
++    assert 'fixture-mount' in failed and 'BEGIN chroot' not in failed and 'START info' not in failed
++    assert 'info.mount' in simulate('logs',0) and not (kit/'logs/info.start').exists()
++    assert 'CLEAN done' in simulate('cleanup',0)
++    print('PASS namespace failure before chroot, saved mount log, no GPU access')
++    result=simulate('info',0,bundle)
++    assert 'CHECKED info' in result and 'END info exit=0' in result
++    assert (tree/'root/usr/bin/unshare').is_file()
++    subprocess.run(['sha256sum','-c','--quiet','SHA256SUMS'],cwd=kit/'x540',check=True)
++    assert 'Missing prerequisite' in simulate('offscreen',2)
++    assert 'CHECKED buffers' in simulate('buffers',0)
++    assert 'CHECKED offscreen' in simulate('offscreen',0)
++    assert 'CHECKED threads' in simulate('threads',0)
++    assert 'CHECKED x11' in simulate('x11',0,b'private-test-cookie')
++    output=simulate('logs',0)
++    assert 'private-test-cookie' not in output and not (tree/'cookie').exists()
++    assert 'results.tsv' in output and 'android.txt' in output and 'LOGS end' in output
++    assert (kit/'logs/display').read_text()==':0\n'
++    print('PASS verified extraction, namespace preconditions, all five simulated stages, log recovery and cookie removal')
++    (tree/'.active').mkdir()
++    assert 'Busy' in simulate('cleanup',75)
++    boot.write_text('new-boot')
++    assert 'Boot or node changed' in simulate('x11',75)
++    assert 'CLEAN done' in simulate('cleanup',0)
++    assert not tree.exists() and (w/'outside').read_text()=='preserve'
++    assert 'CLEAN absent' in simulate('cleanup',0)
++    print('PASS busy cleanup refusal, reboot gate and scoped deletion')
+diff --git a/X540-Lab/tests/stub.py b/X540-Lab/tests/stub.py
+new file mode 100644
+index 0000000..47f53dd
+--- /dev/null
++++ b/X540-Lab/tests/stub.py
+@@ -0,0 +1,46 @@
++# SPDX-License-Identifier: MIT
++import os,subprocess,sys
++from pathlib import Path
++root=Path(os.environ['dir'])
++kit=root/'root/opt/x540-test'
++assert os.geteuid()!=0 and root.name=='x540-app-0123456789abcdef0123456789abcdef'
++assert os.environ['action']=='inside'
++inside=(kit/'android.sh').read_text()
++assert 'mount -o' not in inside
++assert '"$t/mount-private"' in inside
++inside=inside.split('exec "$lib/ld-linux-aarch64.so.1"')[0]
++helper='"$lib/ld-linux-aarch64.so.1" --library-path "$lib" "$t/mount-private"'
++assert inside.count(helper)==1
++inside=inside.replace(helper, 'mock_mount')
++inside='mock_mount(){ echo fixture-mount; return "${MOCK_MOUNT_RC:-0}"; }\n'+inside
++inside=inside.replace('$(id -u)','0').replace('$(getprop ro.product.model)','SM-X520').replace('$(getenforce)','Enforcing')
++inside=inside.replace('= 0:700 ]','= '+str(os.getuid())+':700 ]').replace('/data/local/tmp/',str(root.parent)+'/')
++inside=inside.replace('/system/bin:/system/xbin:/vendor/bin','/usr/bin:/bin')
++assert '\nmount ' not in inside
++rc=subprocess.run(['sh','-c',inside]).returncode
++if rc:sys.exit(rc)
++if os.environ['stage']=='x11':assert (root/'cookie').read_bytes()==b'private-test-cookie'
++val=(kit/'validate').read_text()
++val=val.replace('/sys/fs/selinux/enforce',str(root.parent/'enforcing')).replace('= aarch64 ]','= '+os.uname().machine+' ]')
++val=val.replace('/dev/dri/renderD[0-9][0-9][0-9]','/dev/null').replace('/proc/sys/kernel/random/boot_id',str(root.parent/'boot-id'))
++val=val.replace('"$base/probe"','"$base/stub-probe"')
++(kit/'mock').write_text(val)
++probe=kit/'stub-probe'
++probe.write_text("""#!/bin/sh
++echo 'INFO queries complete'
++echo 'ELIGIBILITY failures=0'
++echo 'PASS GFX COPY_DATA fence and guarded readback'
++echo 'PASS worker UBO and two-axis readback'
++echo 'OK amdgpu_device_deinitialize(dev)'
++echo 'OK amdgpu_cs_ctx_free(ctx)'
++echo 'GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49, simulated)'
++echo 'GLSL 330 compiled and linked'
++echo 'GL fence result=0x911c'
++echo '4096 pixels correct'
++echo 'DRI3 provider matched /dev/null (fixture)'
++echo 'GLX swap and XGetImage verified'
++""")
++probe.chmod(0o700)
++os.chdir(kit)
++os.environ.update(X540_NODE='/dev/null',X540_MODEL='SM-X520',DISPLAY=os.environ['display'])
++os.execv('/bin/sh',['sh','mock',os.environ['stage']])
+diff --git a/X540-Lab/unpack-input.py b/X540-Lab/unpack-input.py
+new file mode 100644
+index 0000000..e781b85
+--- /dev/null
++++ b/X540-Lab/unpack-input.py
+@@ -0,0 +1,12 @@
++# SPDX-License-Identifier: MIT
++"""Extract just the expected Ubuntu archive from the supplied local signed APK."""
++import hashlib,io,sys,tarfile,zipfile
++from pathlib import Path
++with zipfile.ZipFile(sys.argv[1]) as apk:
++    with tarfile.open(fileobj=io.BytesIO(apk.read('assets/bundle.tar'))) as tar:
++        base=tar.extractfile('base.gz').read()
++if hashlib.sha256(base).hexdigest()!='a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2':
++    raise SystemExit('Incorrect Ubuntu archive')
++out=Path('inputs/ubuntu-base-24.04.5-base-arm64.tar.gz')
++out.parent.mkdir(exist_ok=True)
++out.write_bytes(base)
+diff --git a/X540-Lab/validation/loader-check b/X540-Lab/validation/loader-check
+new file mode 100755
+index 0000000..5983a24
+--- /dev/null
++++ b/X540-Lab/validation/loader-check
+@@ -0,0 +1,29 @@
++#!/bin/bash
++set -eo pipefail
++u=$(realpath "$1")/usr/lib/aarch64-linux-gnu
++p=$(realpath "$2")
++q=(qemu-aarch64 -E LD_BIND_NOW=1 -E GBM_BACKEND=dri -E MESA_LOADER_DRIVER_OVERRIDE=radeonsi -E LIBGL_DRIVERS_PATH="$p/lib/dri" -E GBM_BACKENDS_PATH="$p/lib/gbm" "$u/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$p/lib:$u")
++"${q[@]}" --version | sed -n 1p
++for file in "$p"/bin/* "$p"/lib/{*.so.*,dri/*.so,gbm/dri_gbm.so};do
++ test ! -L "$file" || continue
++ "${q[@]}" --list "$file" >/dev/null
++ echo "PASS load ${file##*/}"
++done
++ver=$(readelf --version-info "$p"/bin/* "$p"/lib/{*.so.*,dri/*.so,gbm/*.so} | grep -oE 'GLIBC_[0-9.]+'|sort -Vu|tail -1)
++echo "Highest required $ver"
++test "$(printf '%s\n' "$ver" GLIBC_2.39 |sort -V|tail -1)" = GLIBC_2.39
++for prog in 'device info /dev/null' 'render /dev/null' 'render x11'; do
++ rc=0
++ unset DISPLAY
++ "${q[@]}" "$p"/bin/$prog || rc=$?
++ test "$rc" = 1
++done
++echo 'Expected negative exits with Ubuntu Base and immediate symbol binding verified'
++
++helper=$(dirname "$0")/testkit/provider
++if test -f "$helper"; then
++ rc=0
++ "${q[@]}" "$helper" /dev/null || rc=$?
++ test "$rc" = 78
++ echo 'PASS provider loaded, missing X server refused'
++fi
+diff --git a/X540-Lab/validation/make-payload b/X540-Lab/validation/make-payload
+new file mode 100755
+index 0000000..ccb181e
+--- /dev/null
++++ b/X540-Lab/validation/make-payload
+@@ -0,0 +1,16 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++set -eo pipefail
++D=$(cd "$(dirname "$0")/testkit" && pwd)
++B=$(realpath "${1:?pass the build directory}")
++(
++ cd "$B"
++ source ./env
++ aarch64-linux-gnu-gcc-14 --sysroot="$B/sys" -Wall -Wextra -Werror -O2 "$D/../mount-private.c" -o "$D/mount-private"
++ aarch64-linux-gnu-gcc-14 --sysroot="$B/sys" -Wall -Wextra -Werror -O2 "$D/../provider.c" -o "$D/provider" -lxcb-dri3 -lxcb-present -lxcb
++)
++root=$(realpath "${2:-$B/pkg/opt}")
++cd "$D"
++tar --sort=name --mtime=@0 --owner=0 --group=0 --mode=u+rwX,go+rX,go-w -czf payload.tar.gz -C "$root" x540 -C "$D" validate android.sh probe provider mount-private
++sha256sum android.sh payload.tar.gz >checksums.txt
++echo 'a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2  ubuntu-base-24.04.5-base-arm64.tar.gz' >>checksums.txt
+diff --git a/X540-Lab/validation/mock-mount.c b/X540-Lab/validation/mock-mount.c
+new file mode 100644
+index 0000000..ccce176
+--- /dev/null
++++ b/X540-Lab/validation/mock-mount.c
+@@ -0,0 +1,42 @@
++// SPDX-License-Identifier: MIT
++// Test double loaded only in the unprivileged QEMU test process.
++#define _GNU_SOURCE
++#include <sys/mount.h>
++#include <sys/stat.h>
++#include <sys/statvfs.h>
++#include <errno.h>
++#include <string.h>
++#include <stdlib.h>
++#include <assert.h>
++#include <unistd.h>
++static int ro;
++static int count;
++uid_t geteuid(void){return 0;}
++int access(const char *p, int mode){(void)p;(void)mode;return 0;}
++int stat(const char *p, struct stat *s){
++    memset(s,0,sizeof *s);
++    s->st_ino=strcmp(p,"/")==0?1:2;
++    return 0;
++}
++int lstat(const char *p, struct stat *s){return stat(p,s);}
++int statvfs(const char *p, struct statvfs *s){
++    (void)p;
++    s->f_flag=ST_NOATIME|ST_NODIRATIME;
++    if(ro && !getenv("MOCK_WRITABLE"))s->f_flag|=ST_RDONLY;
++    return 0;
++}
++int mount(const char *src,const char *dst,const char *fs,unsigned long flags,const void *data){
++    assert(dst && *dst && *dst!='/');
++    if(flags&MS_REMOUNT){
++        assert(!src && !fs && !data);
++        assert(flags==(MS_BIND|MS_REMOUNT|MS_RDONLY|MS_NOSUID|MS_NODEV|MS_NOEXEC|MS_NOATIME|MS_NODIRATIME));
++        ro=1;
++    }else if(!strcmp(dst,"dev/shm")){
++        assert(!strcmp(fs,"tmpfs") && flags==(MS_NOSUID|MS_NODEV));
++    }else{
++        assert(src && *src=='/' && flags==MS_BIND && !fs && !data);
++        ro=0;
++    }
++    if(++count==atoi(getenv("MOCK_BUSY"))){errno=EBUSY;return -1;}
++    return 0;
++}
+diff --git a/X540-Lab/validation/mount-private.c b/X540-Lab/validation/mount-private.c
+new file mode 100644
+index 0000000..5353541
+--- /dev/null
++++ b/X540-Lab/validation/mount-private.c
+@@ -0,0 +1,79 @@
++// SPDX-License-Identifier: MIT
++// Called only after unshare --mount --propagation private, before chroot.
++// Use explicit bind and per-mount remount operations. Never remount a superblock.
++#define _GNU_SOURCE
++#include <errno.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/mount.h>
++#include <sys/stat.h>
++#include <sys/statvfs.h>
++#include <unistd.h>
++
++static void fail(const char *op, const char *path)
++{
++   int err = errno;
++   fprintf(stderr, "STOP %s %s errno=%d (%s)\n", op, path, err, strerror(err));
++   exit(74);
++}
++
++static void bind_path(const char *src, const char *dst, int readonly)
++{
++   struct stat original, clone;
++   if (stat(src, &original)) fail("stat source", src);
++   if (lstat(dst, &clone)) fail("stat target", dst);
++   if (S_ISLNK(clone.st_mode)) { errno = ELOOP; fail("target", dst); }
++   printf("BEGIN bind %s\n", dst);
++   if (mount(src, dst, NULL, MS_BIND, NULL)) fail("bind", dst);
++   if (stat(dst, &clone)) fail("verify bind", dst);
++   if (original.st_dev != clone.st_dev || original.st_ino != clone.st_ino) {
++      errno = EXDEV; fail("bind mismatch", dst);
++   }
++   if (readonly) {
++      struct statvfs fs;
++      if (statvfs(dst, &fs)) fail("read mount flags", dst);
++      unsigned long flags = MS_REMOUNT | MS_BIND | MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC;
++      if (fs.f_flag & ST_NOATIME) flags |= MS_NOATIME;
++      if (fs.f_flag & ST_NODIRATIME) flags |= MS_NODIRATIME;
++      if (fs.f_flag & ST_RELATIME) flags |= MS_RELATIME;
++      printf("BEGIN read-only bind remount %s flags=%#lx\n", dst, flags);
++      if (mount(NULL, dst, NULL, flags, NULL)) fail("read-only bind remount", dst);
++      if (statvfs(dst, &fs)) fail("verify mount flags", dst);
++      if (!(fs.f_flag & ST_RDONLY)) { errno = EROFS; fail("read-only check", dst); }
++   }
++   printf("OK %s%s\n", dst, readonly ? " read-only" : "");
++}
++
++int main(int argc, char **argv)
++{
++   setbuf(stdout, NULL);
++   if (argc != 5 || geteuid() != 0) return 77;
++   const char *node = argv[1], *display = argv[2], *socket = argv[3], *auth = argv[4];
++   const char prefix[] = "/dev/dri/renderD";
++   if (strncmp(node, prefix, sizeof(prefix)-1) || strlen(node) != sizeof(prefix)+2 ||
++       strspn(node+sizeof(prefix)-1,"0123456789") != 3) return 2;
++   char target[32];
++   if (*socket) {
++      if (*display != ':' || !display[1] || strlen(display)>4 ||
++          strspn(display+1, "0123456789") != strlen(display+1)) return 2;
++      snprintf(target, sizeof(target), "tmp/.X11-unix/X%s", display+1);
++   }
++   // The current directory must be the private guest root, never Android /.
++   struct stat here, host;
++   if (stat(".", &here) || stat("/", &host) ||
++       (here.st_dev == host.st_dev && here.st_ino == host.st_ino) ||
++       access("opt/x540-test/validate", F_OK) || access("../.active", F_OK)) return 77;
++   bind_path("/proc", "proc", 1);
++   bind_path("/sys", "sys", 1);
++   bind_path("/sys/fs/selinux", "sys/fs/selinux", 1);
++   puts("BEGIN tmpfs dev/shm");
++   if (mount("tmpfs","dev/shm","tmpfs",MS_NOSUID|MS_NODEV,"size=32m,mode=1777"))
++      fail("tmpfs","dev/shm");
++   const char *devices[] = {"/dev/null","/dev/zero","/dev/random","/dev/urandom",node};
++   for (size_t i=0; i<sizeof devices/sizeof devices[0]; i++)
++      bind_path(devices[i],devices[i]+1,0);
++   if (*socket) bind_path(socket, target, 0);
++   if (*auth) bind_path(auth, "tmp/x540.auth", 1);
++   return 0;
++}
+diff --git a/X540-Lab/validation/package-kit b/X540-Lab/validation/package-kit
+new file mode 100755
+index 0000000..210aec7
+--- /dev/null
++++ b/X540-Lab/validation/package-kit
+@@ -0,0 +1,16 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++set -eo pipefail
++D=$(cd "$(dirname "$0")" && pwd)
++B=$(realpath "${1:?pass the build directory}")
++bash "$D/make-payload" "$B"
++cd "$D/testkit"
++python3 - "$B/X540-validation-alpha.zip" <<'PY'
++from pathlib import Path
++import sys,zipfile
++with zipfile.ZipFile(sys.argv[1],'w') as archive:
++    for name in ('README.md','tablet.py','android.sh','checksums.txt','payload.tar.gz'):
++        info=zipfile.ZipInfo(name)
++        info.external_attr=0o100644<<16
++        archive.writestr(info,Path(name).read_bytes())
++PY
+diff --git a/X540-Lab/validation/provider.c b/X540-Lab/validation/provider.c
+new file mode 100644
+index 0000000..4fb7231
+--- /dev/null
++++ b/X540-Lab/validation/provider.c
+@@ -0,0 +1,53 @@
++// SPDX-License-Identifier: MIT
++// Refuse indirect, missing or different providers before loading OpenGL.
++#include <stdio.h>
++#include <stdlib.h>
++#include <sys/stat.h>
++#include <sys/sysmacros.h>
++#include <unistd.h>
++#include <xcb/dri3.h>
++#include <xcb/present.h>
++#include <xcb/xcbext.h>
++
++int main(int argc, char **argv)
++{
++   if (argc != 2) return 2;
++   int screen = 0, rc = 78;
++   xcb_connection_t *c = xcb_connect(NULL, &screen);
++   if (xcb_connection_has_error(c)) {
++      fprintf(stderr, "Cannot connect to local X server, check socket and authorization\n");
++      goto done;
++   }
++   xcb_screen_iterator_t it = xcb_setup_roots_iterator(xcb_get_setup(c));
++   while (screen-- > 0 && it.rem) xcb_screen_next(&it);
++   if (!it.rem) goto done;
++   xcb_extension_t *ext[] = { &xcb_dri3_id, &xcb_present_id };
++   for (unsigned i = 0; i < 2; i++) {
++      const xcb_query_extension_reply_t *r = xcb_get_extension_data(c, ext[i]);
++      if (!r || !r->present) {
++         fprintf(stderr, "Missing X11 extension %s\n", ext[i]->name);
++         goto done;
++      }
++   }
++   xcb_generic_error_t *e = NULL;
++   xcb_dri3_open_reply_t *r = xcb_dri3_open_reply(c, xcb_dri3_open(c, it.data->root, 0), &e);
++   if (!r || e || r->nfd != 1) {
++      fprintf(stderr, "DRI3 Open failed, error=%d fds=%d\n", e ? e->error_code : -1, r ? r->nfd : 0);
++   } else {
++      int *fd = xcb_dri3_open_reply_fds(c, r);
++      struct stat a, b;
++      if (fd && !fstat(*fd, &a) && !stat(argv[1], &b) &&
++          S_ISCHR(a.st_mode) && S_ISCHR(b.st_mode) && a.st_rdev == b.st_rdev) {
++         printf("DRI3 provider matched %s (%u:%u)\n", argv[1], major(a.st_rdev), minor(a.st_rdev));
++         rc = 0;
++      } else {
++         fprintf(stderr, "DRI3 provider does not match %s\n", argv[1]);
++      }
++      if (fd) close(*fd);
++   }
++   free(r);
++   free(e);
++done:
++   xcb_disconnect(c);
++   return rc;
++}
+diff --git a/X540-Lab/validation/test-controller.py b/X540-Lab/validation/test-controller.py
+new file mode 100644
+index 0000000..583a235
+--- /dev/null
++++ b/X540-Lab/validation/test-controller.py
+@@ -0,0 +1,49 @@
++"""Simulate ADB and Android setup only, on an unprivileged host. Never mount or chroot."""
++import tempfile,subprocess,shutil,os,sys
++from pathlib import Path
++src=Path(__file__).parent/'testkit'
++rootfs=Path(sys.argv[1]).resolve()
++with tempfile.TemporaryDirectory() as d:
++ d=Path(d)
++ shutil.copytree(src,d/'kit')
++ (d/'kit'/rootfs.name).symlink_to(rootfs)
++ stub=d/'adb'
++ stub.write_text("""#!/usr/bin/env python3
++from pathlib import Path
++import sys,os,re,subprocess,shutil
++root=Path(__file__).parent
++a=sys.argv[1:]
++def local(p):
++ assert re.fullmatch('/data/local/tmp/x540-[0-9a-f]{20}-(base|payload).gz',p)
++ return root/Path(p).name
++if a==['shell','getprop','ro.product.model']:print('SM-X520')
++elif a[0]=='push':shutil.copyfile(a[1],local(a[2]))
++elif a[:3]==['shell','rm','-f']:
++ for file in a[3:]:local(file).unlink()
++elif a[:2]==['shell','-T']:
++ raw=sys.stdin.read()
++ assert 'su -c' in a[2]
++ subprocess.run(['sh','-n'],input=raw,text=True,check=True)
++ # Stop before mounting. Only replay setup, log reading and the busy state.
++ s=raw.replace('/data/local/tmp/',str(root)+'/')
++ s=s.replace('export PATH=/system/bin:/system/xbin:/vendor/bin','export PATH=/usr/bin:/bin')
++ s=s.replace('$(stat -c %u:%a "$dir")','0:700').replace('$(id -u)','0').replace('$(getprop ro.product.model)','SM-X520')
++ s=s.replace('set -eu','set -eu\\ngetprop(){ echo mock; }\\ngetenforce(){ echo Enforcing; }')
++ s=s.replace('if [ "$action" != inside ]; then','if [ "$action" = test ]; then exit 42; fi\\nif [ "$action" != inside ]; then')
++ assert 'action=cleanup' not in s and 'action=inside' not in s.split('set -eu')[0]
++ assert any(('action='+k+'\\n') in s.split('set -eu')[0] for k in ['setup','test','logs'])
++ s=s.split('if [ "$action" != inside ]; then')[0]
++ sys.exit(subprocess.run(['sh','-s'],input=s,text=True).returncode)
++else:raise ValueError(a)
++""")
++ stub.chmod(0o700)
++ for command,rc in [('info',42),('logs',0)]:
++  r=subprocess.run([sys.executable,str(d/'kit/tablet.py'),command],env=dict(os.environ,PATH=str(d)+':'+os.environ['PATH']),text=True,capture_output=True)
++  assert r.returncode==rc,(r.returncode,r.stdout,r.stderr)
++  print('PASS simulated',command,'exit',rc)
++ session=(d/'kit/.tablet-session').read_text()
++ r=d/('x540-'+session)/'root'
++ assert (r/'usr/bin/unshare').is_file()
++ subprocess.run(['sha256sum','--quiet','-c','SHA256SUMS'],cwd=r/'opt/x540-test/x540',check=True)
++ assert 'android.txt' in (d/'kit/x540-logs.txt').read_text()
++ print('PASS verified Ubuntu and diagnostic extraction, payload hashes, log retrieval. No mounts or GPU access.')
+diff --git a/X540-Lab/validation/test-mount b/X540-Lab/validation/test-mount
+new file mode 100755
+index 0000000..3f2a778
+--- /dev/null
++++ b/X540-Lab/validation/test-mount
+@@ -0,0 +1,30 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++# From the driver checkout, pass a completed cross build and an extracted Ubuntu Base directory.
++set -eo pipefail
++D=$(cd "$(dirname "$0")" && pwd)
++B=$(realpath "$1")
++lib=$(realpath "$2")/usr/lib/aarch64-linux-gnu
++cd "$B"
++source ./env
++test "$(id -u)" != 0
++aarch64-linux-gnu-gcc-14 --sysroot="$B/sys" -shared -fPIC -Wall -Wextra -Werror "$D/mock-mount.c" -o "$B/mock-mount.so"
++for scenario in 0 1 2 3 6 7 12 15 writable; do
++ rc=0
++ opts=(-E "MOCK_BUSY=$scenario")
++ if [ "$scenario" = writable ];then opts+=(-E MOCK_WRITABLE=yes);fi
++ qemu-aarch64 "${opts[@]}" "$lib/ld-linux-aarch64.so.1" --library-path "$lib" --preload "$B/mock-mount.so" "$D/testkit/mount-private" /dev/dri/renderD128 :0 /fixture/X0 /fixture/cookie > "mount-$scenario.log" 2>&1 || rc=$?
++ if [ "$scenario" = 0 ];then
++  test "$rc" = 0
++  grep -Fxq 'OK tmp/x540.auth read-only' "mount-$scenario.log"
++  echo "PASS all mount calls including optional X11 and cookie"
++ else
++  test "$rc" = 74
++  case "$scenario" in
++   writable) grep -F 'STOP read-only check proc' "mount-$scenario.log";;
++   1) grep -F 'STOP bind proc errno=16' "mount-$scenario.log";;
++   2) grep -F 'STOP read-only bind remount proc errno=16' "mount-$scenario.log";;
++   *) grep -F 'errno=16' "mount-$scenario.log";;
++  esac
++ fi
++done
+diff --git a/X540-Lab/validation/test-runner.py b/X540-Lab/validation/test-runner.py
+new file mode 100644
+index 0000000..8c9de29
+--- /dev/null
++++ b/X540-Lab/validation/test-runner.py
+@@ -0,0 +1,65 @@
++"""Host unit tests of the validation script, no DRM calls or rendering."""
++from pathlib import Path
++import tempfile, hashlib, subprocess, os
++runner=Path(__file__).with_name('testkit').joinpath('validate').read_text()
++stages=['info','buffers','offscreen','threads','x11']
++fixture="""#!/bin/sh
++echo "$1" >>calls
++if [ "$1" = "$bad" ]; then
++ case "$kind" in hang) sleep 5;; falsepass) echo llvmpipe; exit 0;; *) exit 42;; esac
++fi
++echo 'INFO queries complete'
++echo 'ELIGIBILITY failures=0'
++echo 'PASS GFX COPY_DATA fence and guarded readback'
++echo 'PASS worker UBO and two-axis readback'
++echo 'OK amdgpu_device_deinitialize(dev)'
++echo 'OK amdgpu_cs_ctx_free(ctx)'
++echo 'GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49, simulated)'
++echo 'GLSL 330 compiled and linked'
++echo 'GL fence result=0x911c'
++echo '4096 pixels correct'
++echo "DRI3 provider matched $X540_NODE (mock)"
++echo 'GLX swap and XGetImage verified'
++"""
++def prepare(p):
++ (p/'x540').mkdir()
++ f=p/'probe'
++ f.write_text(fixture); f.chmod(0o700)
++ (p/'x540/.x540-id').write_text('fixture')
++ (p/'x540/SHA256SUMS').write_text(hashlib.sha256(f.read_bytes()).hexdigest()+'  ../probe\n')
++ (p/'enforcing').write_text('1')
++ (p/'validate').write_text(runner.replace('/sys/fs/selinux/enforce','enforcing').replace('/usr/bin/env -i','/usr/bin/env').replace('= aarch64 ]','= '+os.uname().machine+' ]').replace('/dev/dri/renderD128','/dev/null').replace('/dev/dri/renderD[0-9][0-9][0-9]','/dev/null').replace('limit=45','limit=0.25'))
++def run(p,mode,rc,expected,bad='',kind='',display=':0'):
++ r=subprocess.run(['/bin/sh','validate',mode],cwd=p,env=dict(HOME=str(p),X540_MODEL='SM-X520',DISPLAY=display,bad=bad,kind=kind),capture_output=True,timeout=8)
++ assert r.returncode==rc,(r.returncode,r.stdout,r.stderr)
++ assert ((p/'calls').read_text().split() if (p/'calls').exists() else [])==expected
++for bad,kind,rc in [(s,'exit',42) for s in stages]+[('offscreen','hang',124),('offscreen','falsepass',65),('info','falsepass',65),('buffers','falsepass',65),('threads','falsepass',65)]:
++ with tempfile.TemporaryDirectory() as d:
++  p=Path(d); prepare(p)
++  calls=stages[:stages.index(bad)+1]
++  for i,s in enumerate(calls[:-1]):run(p,s,0,calls[:i+1])
++  run(p,bad,rc,calls,bad,kind)
++  assert (p/('logs/'+bad+'.exit')).read_text().strip()==str(rc)
++  run(p,'x11',rc,calls)
++  print('PASS stopped without retry',bad,kind,rc)
++with tempfile.TemporaryDirectory() as d:
++ p=Path(d); prepare(p); run(p,'offscreen',2,[])
++ for i,s in enumerate(stages):run(p,s,0,stages[:i+1])
++ run(p,'x11',0,stages)
++ assert (p/'logs/display').read_text()==':0\n'
++ print('PASS individual stages, ordering and repeat suppression')
++with tempfile.TemporaryDirectory() as d:
++ p=Path(d); prepare(p)
++ for i,s in enumerate(stages[:4]):run(p,s,0,stages[:i+1])
++ run(p,'x11',78,stages[:4],display='')
++ run(p,'x11',0,stages)
++ print('PASS missing DISPLAY stops before X11 and preserves completed prerequisites')
++with tempfile.TemporaryDirectory() as d:
++ p=Path(d); prepare(p); run(p,'info',0,['info']); (p/'logs/buffers.start').touch()
++ run(p,'offscreen',2,['info'])
++ print('PASS interrupted stage blocked')
++
++with tempfile.TemporaryDirectory() as d:
++ p=Path(d); prepare(p); (p/'enforcing').write_text('0')
++ run(p,'info',2,[])
++ print('PASS permissive SELinux refused before opening device')
+diff --git a/X540-Lab/validation/testkit/README.md b/X540-Lab/validation/testkit/README.md
+new file mode 100644
+index 0000000..d01b614
+--- /dev/null
++++ b/X540-Lab/validation/testkit/README.md
+@@ -0,0 +1,68 @@
++# Xclipse 540 validation kit • exp1.2 alpha
++
++This kit contains the native exp1.2 driver and diagnostics. There is no separate driver install step. It requires a computer with Python 3.9+ and current Android platform-tools, an authorized USB debugging connection, and existing temporary root that works from the ADB shell via su -c. It does not obtain root. Use SM-X520 for the tablet. The helper also accepts the SM-A566 phone family for independent validation, with the same strict raw revision gates. A phone reporting zero revisions will stop. Use separate extracted kits and transcripts for different devices. Save work and keep a way to reboot the tablet. A chroot shares the Android kernel and a GPU fault can hang the whole device.
++
++## First session
++
++Extract the ZIP to an empty writable directory on your computer. Open a terminal there. Use python instead of python3 if required. Connect just this tablet or set ANDROID_SERIAL first. Check the outer ZIP against the supplied SHA256SUMS before use.
++
++```sh
++adb devices
++adb shell getprop ro.product.model
++adb shell getenforce
++adb shell "su -c 'ls -lZ /dev/dri'"
++adb shell "su -c 'id -u'"
++python3 tablet.py info
++```
++
++The device must be listed as device, the tablet model must be SM-X520, SELinux must report Enforcing, and id must print 0. Approve only temporary root. The helper downloads Canonical's Ubuntu Base 24.04.5 ARM64 archive once and checks its SHA256. For offline use place ubuntu-base-24.04.5-base-arm64.tar.gz next to tablet.py. Its URL is https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz and its digest is in checksums.txt. Allow at least 500 MB of free space on the tablet.
++
++The helper creates a random private directory under /data/local/tmp, extracts the verified archives, and uses the Ubuntu loader to enter a private mount namespace. It mounts proc and sys read-only, temporary shared memory, the selected render node and only null, zero, random and urandom. Then it runs a real ARM64 chroot as temporary root. Mounts disappear when the namespace exits. Files and logs stay until cleanup. Existing permissions and SELinux policy apply. Do not change them. Stop if your root implementation, Android tar, mount policy, execution policy or device access prevents setup. An unauthorized or denied result is useful evidence.
++
++The default node is /dev/dri/renderD128. If you have multiple nodes, inspect `adb shell "su -c 'ls -lZ /dev/dri'"` first. This build requires renderD128 for eligibility. Unsupported identities stop before rendering.
++
++## Continue only after success
++
++Wait for END with exit=0 and adb exit=0 each time. Run one command at a time from the same directory and during the same tablet boot. Save work before buffers. This submits one 4-byte GFX COPY_DATA packet, waits for completion and checks memory. A hang can affect Android. Never retry a failed or interrupted stage.
++
++```sh
++python3 tablet.py buffers
++```
++
++Only after a clean buffers result, run
++
++```sh
++python3 tablet.py offscreen
++```
++
++Info reads the UAPI. Buffers creates a kernel context, exercises binary sync objects, both VA request forms and PRIME sharing. Offscreen creates a desktop OpenGL context through GBM and EGL, compiles shaders, waits on a GL fence and checks 4,096 pixels. The stage script checks the expected renderer and result lines as well as the process exit code. The underlying probes repeat read-only identification as a precaution. No completed stage is automatically rerun.
++
++After a clean offscreen result run `python3 tablet.py threads` separately. A worker writes a mapped uniform buffer before the draw thread checks a second pattern. Only after a clean worker result, start an existing local X server with direct GLX, DRI3 and Present. No X server is installed by this kit. Use its actual display number. For example, with an abstract X socket on display 0 run
++
++```sh
++python3 tablet.py x11 --display :0
++```
++
++If only a filesystem socket is available, add `--socket /absolute/android/path/to/X0`. Add `--auth /absolute/android/path/to/Xauthority` if required. Only the socket and the optional read-only cookie file are exposed. These paths must exist on the tablet. Do not disable X access control. A server providing only software GLX or lacking direct rendering is unsuitable. Leave the 64×64 window unobscured. X11 is optional for headless verification. Report it as untested if unavailable.
++
++The kit asks the X server for its default provider through DRI3 Open and compares the returned character device with the selected render node. It records logs/display only after verified GLX presentation. A mismatched device or absent extension stops the X11 stage before loading GL. Stock OneLinux-FE Xvfb lacks this provider. Leave this stage pending there. XGetImage measures the X server window, not Android scanout.
++
++## Logs and cleanup
++
++```sh
++python3 tablet.py logs
++```
++
++Send x540-logs.txt from the computer. It includes the controller transcript, Android model and build information, stage logs and results. Review it for private information before sharing. Add a description of any display corruption, freeze or reboot. Cookies, full logcat and device serials are not deliberately collected. A failed stage blocks later stages. Progress streams to the computer while the probe runs. A timeout cannot rescue an uninterruptible kernel wait. If ADB stalls, preserve the transcript, stop with Ctrl+C and do not start a second test. Exit 124 normally means timeout, 137 may mean a forced kill, 65 means missing expected evidence, 75 means busy, and 78 means X11 setup was unavailable. A missing exit file with a start marker indicates interruption. Do not repeat a hung stage. If the tablet rebooted, reconnect and restore temporary root only to fetch the logs, if still available. Keep the hidden .tablet-session file on the computer.
++
++After collecting logs and ensuring no process is stuck, remove only this session's temporary directory with
++
++```sh
++python3 tablet.py cleanup
++```
++
++Cleanup checks the session marker and refuses active mounts. No flashing, boot configuration, permission changes to devices, vendor modifications, clock controls, or system library installation are performed. The downloaded archive and logs on the computer remain available.
++
++## Existing disposable Linux chroot
++
++Instead of the ADB helper, use GNU tar to extract payload.tar.gz into an empty directory inside an existing ARM64 Ubuntu 24.04 chroot with proc, sys, readable /sys/fs/selinux/enforce returning 1, and the already accessible render node. The SELinux filesystem is a separate mount under sys. Export X540_MODEL=SM-X520 after verifying the Android property, or use the exact SM-A566 model on an A56. Preserve the file modes and use a private, executable directory. Run `./validate info`, then `./validate buffers`, then `./validate offscreen`, then `./validate threads`, and optionally `DISPLAY=:0 ./validate x11`. Keep the working directory and logs/ together. The manual runner checks SELinux and the kernel profile, and relies on your explicit model declaration. Keep the desktop user and the root validation environment separate. Never import root logs into a desktop user’s lab trial.
+diff --git a/X540-Lab/validation/testkit/android.sh b/X540-Lab/validation/testkit/android.sh
+new file mode 100644
+index 0000000..6617ea5
+--- /dev/null
++++ b/X540-Lab/validation/testkit/android.sh
+@@ -0,0 +1,98 @@
++#!/system/bin/sh
++# SPDX-License-Identifier: MIT
++# Executed by tablet.py through one already-authorized temporary root session.
++set -eu
++umask 077
++export PATH=/system/bin:/system/xbin:/vendor/bin
++unset LD_LIBRARY_PATH LD_PRELOAD
++[ "$(id -u)" = 0 ] || { echo "Temporary root required"; exit 77; }
++model=$(getprop ro.product.model)
++case "$model" in SM-X520|SM-A566*) ;; *) echo "Unsupported device"; exit 77;; esac
++case "$action" in logs|cleanup) ;; *) [ "$(getenforce)" = Enforcing ] || { echo "SELinux Enforcing required"; exit 77; };; esac
++case "$dir" in /data/local/tmp/x540-*) ;; *) exit 2;; esac
++r=$dir/root
++t=$r/opt/x540-test
++if [ "$action" = setup ]; then
++ mkdir -m 700 "$dir"
++ echo x540-disposable > "$dir/.owned"
++ mkdir "$r"
++ for item in base payload; do
++  cp "$dir-$item.gz" "$dir/$item.gz"
++ done
++ cd "$dir"
++ echo "$basehash  base.gz" | sha256sum -c -
++ echo "$payloadhash  payload.gz" | sha256sum -c -
++ tar -xzf base.gz -C root
++ mkdir -p "$t"
++ tar -xzf payload.gz -C "$t"
++ mkdir -p "$t/logs"
++ {
++  uname -srm
++  for prop in ro.product.model ro.soc.model ro.build.version.release ro.build.version.security_patch ro.build.PDA ro.build.display.id ro.build.version.incremental; do
++   echo "$prop=$(getprop "$prop")"
++  done
++  getenforce || :
++  ls -lZ /dev/dri || :
++  for entry in /sys/class/drm/renderD*/device; do
++   [ -d "$entry" ] || continue
++   echo "$entry driver=$(readlink "$entry/driver" || :)"
++   grep '^DRIVER=' "$entry/uevent" || :
++  done
++ } > "$t/logs/android.txt" 2>&1
++ cat "$t/logs/android.txt"
++ echo ready > "$dir/.ready"
++ exit 0
++fi
++[ ! -L "$dir" ] && [ "$(stat -c %u:%a "$dir")" = 0:700 ] && [ "$(cat "$dir/.owned")" = x540-disposable ] || exit 2
++if [ "$action" = cleanup ]; then
++ if [ -e "$dir/.active" ] && [ -f "$dir/boot" ] && [ "$(cat "$dir/boot")" != "$(cat /proc/sys/kernel/random/boot_id)" ]; then
++  rmdir "$dir/.active"
++ fi
++ [ ! -e "$dir/.active" ] || { echo 'Session busy or interrupted. Preserve logs and reboot before cleanup.'; exit 75; }
++ [ ! -L "$r" ] || exit 2
++ if grep -Fq "$dir/" /proc/self/mountinfo; then echo 'Refusing to delete mounted tree'; exit 75; fi
++ rm -rf "$dir"
++ exit 0
++fi
++if [ "$action" = logs ]; then
++ for file in "$t"/logs/*; do
++  [ -f "$file" ] || continue
++  echo "===== ${file##*/} ====="
++  cat "$file"
++ done
++ exit 0
++fi
++[ -f "$dir/.ready" ]
++if [ "$action" != inside ]; then
++ mkdir "$dir/.active" || { echo 'Session already active or interrupted'; exit 75; }
++ trap 'rmdir "$dir/.active"' EXIT
++ cat /proc/sys/kernel/random/boot_id > "$dir/boot"
++ [ -c "$node" ] || { echo "Missing render node $node"; exit 66; }
++ lib=$r/usr/lib/aarch64-linux-gnu
++ export dir node stage display socket auth
++ export action=inside
++ # No mounts until unshare has successfully made propagation private.
++ "$lib/ld-linux-aarch64.so.1" --library-path "$lib" "$r/usr/bin/unshare" --mount --propagation private /system/bin/sh "$t/android.sh"
++ exit $?
++fi
++# Preparation runs only in the isolated mount namespace.
++mkdir -p "$r/dev/dri" "$r/dev/shm" "$r/tmp/.X11-unix"
++for dev in /dev/null /dev/zero /dev/random /dev/urandom "$node"; do
++ touch "$r$dev"
++done
++if [ -n "$socket" ]; then
++ [ -S "$socket" ] || { echo 'X socket unavailable'; exit 78; }
++ touch "$r/tmp/.X11-unix/X${display#:}"
++fi
++if [ -n "$auth" ]; then
++ [ -f "$auth" ]
++ touch "$r/tmp/x540.auth"
++fi
++lib=$r/usr/lib/aarch64-linux-gnu
++cd "$r"
++rc=0
++"$lib/ld-linux-aarch64.so.1" --library-path "$lib" "$t/mount-private" "$node" "$display" "$socket" "$auth" >"$t/logs/$stage.mount" 2>&1 || rc=$?
++cat "$t/logs/$stage.mount"
++[ "$rc" = 0 ] || exit "$rc"
++echo "BEGIN chroot $stage"
++exec "$lib/ld-linux-aarch64.so.1" --library-path "$lib" "$r/usr/sbin/chroot" "$r" /usr/bin/env -i PATH=/usr/bin:/bin HOME=/tmp LANG=C DISPLAY="$display" XAUTHORITY=/tmp/x540.auth X540_MODEL="$model" X540_NODE="$node" /bin/sh /opt/x540-test/validate "$stage"
+diff --git a/X540-Lab/validation/testkit/probe b/X540-Lab/validation/testkit/probe
+new file mode 100755
+index 0000000..2ae5b2a
+--- /dev/null
++++ b/X540-Lab/validation/testkit/probe
+@@ -0,0 +1,19 @@
++#!/bin/sh
++# SPDX-License-Identifier: MIT
++# Invoked from validate under a clean environment with a stage timeout.
++set -eu
++base=$PWD/x540
++export LD_LIBRARY_PATH="$base/lib" LIBGL_DRIVERS_PATH="$base/lib/dri" GBM_BACKENDS_PATH="$base/lib/gbm"
++export GBM_BACKEND=dri MESA_LOADER_DRIVER_OVERRIDE=radeonsi X540_EXPERIMENTAL=1 MESA_SHADER_CACHE_DISABLE=true
++export mesa_glthread=false GALLIUM_THREAD=0
++export EGL_LOG_LEVEL=debug LIBGL_DEBUG=verbose
++case "$1" in
++ info|buffers) exec "$base/bin/device" "$1" "$X540_NODE";;
++ x11) ./provider "$X540_NODE";;
++ offscreen|threads) ;;
++ *) exit 2;;
++esac
++"$base/bin/device" eligible "$X540_NODE"
++if [ "$1" = threads ]; then exec "$base/bin/render" "$X540_NODE" threads; fi
++if [ "$1" = x11 ]; then exec "$base/bin/render" x11; fi
++exec "$base/bin/render" "$X540_NODE"
+diff --git a/X540-Lab/validation/testkit/tablet.py b/X540-Lab/validation/testkit/tablet.py
+new file mode 100644
+index 0000000..b30d9f3
+--- /dev/null
++++ b/X540-Lab/validation/testkit/tablet.py
+@@ -0,0 +1,109 @@
++#!/usr/bin/env python3
++"""Stage a private SM-X520 or SM-A566 chroot over ADB and collect one pass of each probe."""
++import argparse, hashlib, os, re, secrets, shlex, subprocess, sys, urllib.request
++from pathlib import Path
++
++HERE=Path(__file__).resolve().parent
++BASE='ubuntu-base-24.04.5-base-arm64.tar.gz'
++URL='https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/'+BASE
++STATE=HERE/'.tablet-session'
++LOG=HERE/'x540-logs.txt'
++
++def digest(p):
++    return hashlib.sha256(p.read_bytes()).hexdigest()
++
++def adb(*args,check=True):
++    return subprocess.run(['adb',*args],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
++                          check=check,text=True,errors='replace')
++
++def write(text):
++    print(text, end='', flush=True)
++    with LOG.open('a',encoding='utf-8') as f:
++        f.write(text)
++
++def remote(action,session,args):
++    vals=dict(dir='/data/local/tmp/x540-'+session,action=action,stage=args.command,
++              node='/dev/dri/renderD'+str(args.node),display=args.display,
++              socket=args.socket,auth=args.auth,basehash=hashes[BASE],payloadhash=hashes['payload.tar.gz'])
++    # Send the script via stdin to avoid platform-specific shell command length limits.
++    script=''.join(k+'='+shlex.quote(v)+'\n' for k,v in vals.items())
++    script+=(HERE/'android.sh').read_text(encoding='utf-8')
++    write('\n--- '+action+' / '+args.command+' ---\n')
++    proc=subprocess.Popen(['adb','shell','-T',"su -c '/system/bin/sh -s'"],stdin=subprocess.PIPE,
++                          stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors='replace')
++    try:
++        proc.stdin.write(script+'\n')
++        proc.stdin.close()
++    except BrokenPipeError:
++        pass
++    for line in proc.stdout:
++        write(line)
++    rc=proc.wait()
++    write('adb exit='+str(rc)+'\n')
++    return rc
++
++def main():
++    parser=argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('command', choices=['info','buffers','offscreen','threads','x11','logs','cleanup'])
++    parser.add_argument('--node',type=int,default=128,choices=range(128,192),metavar='N')
++    parser.add_argument('--display',default='')
++    parser.add_argument('--socket',default='')
++    parser.add_argument('--auth',default='')
++    a=parser.parse_args()
++    if a.command == 'x11' and not re.fullmatch(r':[0-9]{1,3}',a.display):
++        parser.error('Supply --display :0 or another local display. Run the first three stages individually.')
++    for path in (a.auth,a.socket):
++        if path and (not re.fullmatch('/[a-zA-Z0-9_./+-]+',path) or '..' in path.split('/')):
++            parser.error('Use an absolute Android socket or authority path')
++    if a.command != 'x11' and any((a.auth,a.socket,a.display)):
++        parser.error('X options belong to x11')
++    for name in ['android.sh','payload.tar.gz']:
++        if digest(HERE/name)!=hashes[name]:
++            sys.exit('Bad checksum: '+name)
++    if not re.fullmatch('SM-X520|SM-A566[A-Za-z0-9]*',adb('shell','getprop','ro.product.model').stdout.strip()):
++        sys.exit('Requires one connected and authorized SM-X520 or SM-A566. Select it with ANDROID_SERIAL if needed.')
++    if not STATE.exists():
++        if a.command != 'info':
++            sys.exit('No session. Start with info.')
++        base=HERE/BASE
++        if not base.exists():
++            print('Downloading the official Ubuntu Base ARM64 archive...',flush=True)
++            pending=base.with_suffix('.partial')
++            urllib.request.urlretrieve(URL,pending)
++            if digest(pending)!=hashes[BASE]:
++                sys.exit('Ubuntu Base checksum mismatch. No root action taken.')
++            pending.replace(base)
++        if digest(base)!=hashes[BASE]:
++            sys.exit('Ubuntu Base checksum mismatch. No root action taken.')
++        session=secrets.token_hex(10)
++        with STATE.open('x') as f:
++            f.write(session)
++        target='/data/local/tmp/x540-'+session
++        try:
++            for src,suffix in [(base,'base'),(HERE/'payload.tar.gz','payload')]:
++                adb('push',str(src),target+'-'+suffix+'.gz')
++            rc=remote('setup',session,a)
++        finally:
++            adb('shell','rm','-f',target+'-base.gz',target+'-payload.gz',check=False)
++        if rc:
++            return rc
++    session=STATE.read_text().strip()
++    if not re.fullmatch('[a-f0-9]{20}',session):
++        sys.exit('Invalid session file')
++    action=a.command if a.command in ('logs','cleanup') else 'test'
++    rc=remote(action,session,a)
++    if action=='cleanup' and rc==0:
++        STATE.unlink()
++    if action=='test' and rc:
++        print('Stopped. No retry. Use the logs command to retrieve partial logs.')
++    print('Local transcript:',LOG)
++    return rc
++
++if __name__=='__main__':
++    hashes={name:h for h,name in (line.split() for line in (HERE/'checksums.txt').read_text().splitlines())}
++    try:
++        sys.exit(main())
++    except subprocess.CalledProcessError as e:
++        sys.exit(e.stdout or str(e))
++    except (OSError,KeyboardInterrupt) as e:
++        sys.exit('Stopped without a retry. '+str(e))
+diff --git a/X540-Lab/validation/testkit/validate b/X540-Lab/validation/testkit/validate
+new file mode 100755
+index 0000000..f081d2a
+--- /dev/null
++++ b/X540-Lab/validation/testkit/validate
+@@ -0,0 +1,95 @@
++#!/bin/sh
++# SPDX-License-Identifier: MIT
++# Run inside the target chroot. State is local to this copy of the test kit.
++set -eu
++umask 077
++cd "$(dirname "$0")"
++base=$(pwd -P)
++export PATH=/usr/bin:/bin LC_ALL=C
++unset LD_LIBRARY_PATH LD_PRELOAD
++mode=${1:-info}
++case "$mode" in info|buffers|offscreen|threads|x11) ;; *) echo 'Usage: ./validate info|buffers|offscreen|threads|x11' >&2; exit 2;; esac
++mkdir -p logs
++exec 8>logs/.lock
++flock -n 8 || { echo "A test is already running. No retry." >&2; exit 75; }
++node=${X540_NODE:-/dev/dri/renderD128}
++export X540_NODE="$node"
++case "${X540_MODEL:-}" in SM-X520|SM-A566*) ;; *) echo 'Set X540_MODEL from Android ro.product.model' >&2; exit 2;; esac
++case "$node" in /dev/dri/renderD[0-9][0-9][0-9]) ;; *) echo 'Invalid render node path' >&2; exit 2;; esac
++die(){ printf '%s\n' "$*" >&2; exit 2; }
++[ "$(cat /sys/fs/selinux/enforce)" = 1 ] || die 'SELinux must be Enforcing and visible in the chroot'
++[ "$(uname -m)" = aarch64 ] || die 'ARM64 chroot required'
++[ -r /proc/sys/kernel/random/boot_id ] || die 'Mount proc in the disposable chroot'
++[ -c "$node" ] || { ls -l /dev/dri >&2 || :; die "Missing $node"; }
++(cd x540 && sha256sum --quiet -c SHA256SUMS)
++boot=$(cat /proc/sys/kernel/random/boot_id)
++# Never export the boot identifier itself.
++identity=$(printf '%s\n' "$boot" "$node" "$(stat -Lc '%t:%T' "$node")" "$(sha256sum x540/SHA256SUMS)"|sha256sum)
++if [ -e .session ]; then
++ [ "$(cat .session)" = "$identity" ] || die 'Boot, driver or render node changed. Preserve these logs and start a fresh kit.'
++else
++ [ "$mode" = info ] || die 'Run info first'
++ printf '%s\n' "$identity" >.session
++ {
++  echo "model=$X540_MODEL SELinux=Enforcing"
++  date -u; uname -srm; getconf GNU_LIBC_VERSION; getconf PAGESIZE
++  cat /etc/os-release
++  cat x540/.x540-id
++  sha256sum x540/SHA256SUMS
++  id
++  ls -l "$node"
++  readlink -f "/sys/class/drm/${node##*/}/device/driver" || :
++ } > logs/environment.txt 2>&1
++fi
++for stage in info buffers offscreen threads x11; do
++ if [ -e "logs/$stage.start" ]; then
++  [ -f "logs/$stage.exit" ] || die "Interrupted $stage. No retry. Collect logs."
++  rc=$(cat "logs/$stage.exit")
++  [ "$rc" = 0 ] || { echo "Previous $stage failure ($rc). No retry." >&2; exit "$rc"; }
++  if [ "$mode" = "$stage" ]; then echo "$stage already passed. No repeat."; exit 0; fi
++  continue
++ fi
++ case "$mode" in "$stage") ;; *) die "Missing prerequisite: $stage";; esac
++ if [ "$stage" = x11 ] && ! printf '%s\n' "${DISPLAY:-}" | grep -Eq '^:[0-9]{1,3}$'; then
++  echo 'No DISPLAY. X11 was not started. Supply a local DRI3-capable X server.' | tee logs/x11-unavailable.txt >&2
++  exit 78
++ fi
++ case "$stage" in info|buffers) limit=30;; *) limit=45;; esac
++ echo "START $stage"
++ date -u >"logs/$stage.start"
++ sync -f logs
++ # Stream progress to ADB even if the kernel blocks a later ioctl.
++ (
++  rc=0
++  timeout --verbose -k 5s "${limit}s" /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$base" DISPLAY="${DISPLAY:-}" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" X540_NODE="$node" "$base/probe" "$stage" || rc=$?
++  printf '%s\n' "$rc" >"logs/$stage.process-exit"
++ ) 2>&1 | tee "logs/$stage.log"
++ rc=$(cat "logs/$stage.process-exit")
++ # A return code alone cannot establish that the expected checks ran.
++ if [ "$rc" = 0 ]; then
++  log=logs/$stage.log
++  case "$stage" in
++   info)
++    grep -Fxq 'INFO queries complete' "$log" && grep -Fxq 'ELIGIBILITY failures=0' "$log" ||
++      { echo "Info collected. Hardware stage blocked."; rc=65; };;
++   buffers)
++    grep -Fxq 'PASS GFX COPY_DATA fence and guarded readback' "$log" || rc=65
++    grep -Fq 'OK amdgpu_device_deinitialize(dev)' "$log" || rc=65
++    if [ "$stage" = buffers ]; then grep -Fq 'OK amdgpu_cs_ctx_free(ctx)' "$log" || rc=65; fi;;
++   offscreen|threads|x11)
++    grep -Fq 'GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49' "$log" &&
++    grep -Fq 'GLSL 330 compiled and linked' "$log" &&
++    grep -Eq '^GL fence result=0x911[ac]$' "$log" &&
++    grep -Fxq '4096 pixels correct' "$log" || rc=65
++    if [ "$stage" = threads ]; then grep -Fxq 'PASS worker UBO and two-axis readback' "$log" || rc=65; fi
++    if [ "$stage" = x11 ]; then grep -Fq "DRI3 provider matched $node " "$log" && grep -Fxq 'GLX swap and XGetImage verified' "$log" || rc=65; fi;;
++  esac
++ fi
++ if [ "$stage" = x11 ] && [ "$rc" = 0 ]; then printf '%s\n' "$DISPLAY" > logs/display; fi
++ printf '%s\n' "$rc" >"logs/$stage.exit"
++ printf '%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$stage" "$rc" >>logs/results.tsv
++ sync -f logs
++ echo "END $stage exit=$rc"
++ [ "$rc" = 0 ] || exit "$rc"
++ exit 0
++done
+diff --git a/X540-Lab/validation/x11-negative b/X540-Lab/validation/x11-negative
+new file mode 100755
+index 0000000..75f2edf
+--- /dev/null
++++ b/X540-Lab/validation/x11-negative
+@@ -0,0 +1,23 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++# Run in a completed build directory with a private test Xvfb.
++set -eo pipefail
++D=$(cd "$(dirname "$0")" && pwd)
++source ./env
++v=$(mktemp -d)
++trap 'if [[ -n $pid ]]; then kill "$pid" || true; fi' EXIT
++Xvfb -displayfd 1 -screen 0 2304x1440x24 -nolisten tcp -noreset -fbdir "$v" >"$v/display" &
++pid=$!
++sleep 1
++test -s "$v/display"
++export DISPLAY=:$(cat "$v/display")
++rc=0
++qemu-aarch64 -L sys -E LD_LIBRARY_PATH="$PWD/pkg/opt/x540/lib" "$D/testkit/provider" /dev/null || rc=$?
++test "$rc" = 78
++echo "PASS Xvfb denied before GLX (exit $rc)"
++if test -n "$1"; then
++ xsetroot -solid '#2365af'
++ chmod 600 "$v/Xvfb_screen0"
++ qemu-aarch64 "$1/out/frames-arm64" "$v/Xvfb_screen0" "$v/fb.bin" once
++ python3 "$1/gpu/check-frame.py" "$v/Xvfb_screen0" "$v/fb.bin"
++fi
+diff --git a/exp1.2/0005-ariel-uswc.patch b/exp1.2/0005-ariel-uswc.patch
+new file mode 100644
+index 0000000..ae336cb
+--- /dev/null
++++ b/exp1.2/0005-ariel-uswc.patch
+@@ -0,0 +1,199 @@
++--- a/src/amd/common/ac_gpu_info.c
+++++ b/src/amd/common/ac_gpu_info.c
++@@ -1447,28 +1447,17 @@
++                  device_info.chip_rev, device_info.external_rev, amdinfo.gb_addr_cfg);
++          return AC_QUERY_GPU_INFO_FAIL;
++       }
++-      /* SGPU bit 3 means NON_IOCOHERENT. Mesa has no explicit cache
++-       * maintenance path here. Never infer texture conformance from it. */
++-      if (device_info.ids_flags & 8) {
++-         fprintf(stderr, "SGPU: non-coherent DMA requires cache maintenance\n");
+++      /* Raw SGPU flags: TMZ | NON_IOCOHERENT. Do not feed bit 3 to
+++       * desktop capability detection. The direct winsys verifies USWC. */
+++      if (device_info.ids_flags != 0xc || device_info.chip_rev != 0x02300100 ||
+++          device_info.num_shader_engines != 1 || device_info.num_shader_arrays_per_engine != 1 ||
+++          device_info.cu_active_number != 4 || device_info.cu_bitmap[0][0] != 15 ||
+++          device_info.num_rb_pipes != 1 || device_info.enabled_rb_pipes_mask != 1 ||
+++          device_info.num_tcc_blocks != 1) {
+++         fprintf(stderr, "SGPU: unverified ARIEL topology or DMA flags\n");
++          return AC_QUERY_GPU_INFO_FAIL;
++       }
++-      if (!device_info.num_shader_engines || device_info.num_shader_engines > 4 ||
++-          !device_info.num_shader_arrays_per_engine || device_info.num_shader_arrays_per_engine > 2 ||
++-          !device_info.enabled_rb_pipes_mask) {
++-         fprintf(stderr, "SGPU: invalid SE, SA or render backend topology\n");
++-         return AC_QUERY_GPU_INFO_FAIL;
++-      }
++-      unsigned active = 0;
++-      for (unsigned i = 0; i < device_info.num_shader_engines; i++)
++-         for (unsigned j = 0; j < device_info.num_shader_arrays_per_engine; j++)
++-            active += util_bitcount(device_info.cu_bitmap[i][j]);
++-      if (!active) {
++-         fprintf(stderr, "SGPU: missing CU bitmap\n");
++-         return AC_QUERY_GPU_INFO_FAIL;
++-      }
++-      /* SGPU reports no FUSION bit and provides only a GTT heap. */
++-      device_info.ids_flags |= AMDGPU_IDS_FLAGS_FUSION;
+++      device_info.ids_flags = AMDGPU_IDS_FLAGS_FUSION;
++    } else if (info->drm_minor < 54) {
++       fprintf(stderr, "amdgpu: DRM 3.54 or later required on this GPU.\n");
++       return AC_QUERY_GPU_INFO_FAIL;
++@@ -1574,8 +1563,11 @@
++       return AC_QUERY_GPU_INFO_FAIL;
++    }
++ 
++-   if (mgfx && !meminfo.gtt.total_heap_size) {
++-      fprintf(stderr, "SGPU: MEMORY returned an empty GTT heap\n");
+++   if (mgfx && (meminfo.vram.total_heap_size || !meminfo.gtt.total_heap_size ||
+++                meminfo.gtt.usable_heap_size > meminfo.gtt.total_heap_size ||
+++                meminfo.gtt.max_allocation > meminfo.gtt.usable_heap_size ||
+++                meminfo.gtt.max_allocation < 4096)) {
+++      fprintf(stderr, "SGPU: invalid unified GTT heap\n");
++       return AC_QUERY_GPU_INFO_FAIL;
++    }
++ 
++@@ -1603,6 +1595,8 @@
++    ac_fill_tiling_info(info, &amdinfo);
++ 
++    ac_fill_feature_info(info, &device_info);
+++   if (mgfx)
+++      info->has_userptr = false;
++    /* Desktop shadow ranges and CLEAR_STATE do not describe the M2 map. */
++    info->has_kernelq_reg_shadowing = false;
++    info->has_clear_state = false;
++--- a/src/gallium/drivers/radeonsi/si_shader_binary.c
+++++ b/src/gallium/drivers/radeonsi/si_shader_binary.c
++@@ -323,6 +323,8 @@
++       r = upload_binary_raw(sscreen, shader, scratch_va, dma_upload, bo_offset);
++    }
++ 
+++   /* A shader compiler worker can be the producer of these WC stores. */
+++   __asm__ volatile("dsb sy" ::: "memory");
++    shader->config.lds_size = si_calculate_needed_lds_size(sscreen->info.gfx_level, shader);
++ 
++    return r;
++--- a/src/gallium/winsys/amdgpu/drm/amdgpu_bo.c
+++++ b/src/gallium/winsys/amdgpu/drm/amdgpu_bo.c
++@@ -608,6 +608,12 @@
++       bo->b.type = AMDGPU_BO_REAL;
++    }
++ 
+++   if (aws->info.family_id == FAMILY_MGFX) {
+++      if (!(initial_domain & RADEON_DOMAIN_VRAM_GTT))
+++         goto error_bo_alloc;
+++      initial_domain = RADEON_DOMAIN_GTT;
+++      flags |= RADEON_FLAG_GTT_WC;
+++   }
++    request.alloc_size = size;
++    request.phys_alignment = alignment;
++ 
++@@ -675,8 +681,6 @@
++    if (aws->info.family_id == FAMILY_MGFX) {
++       /* sgpu/amdgpu_gem.c rejects DISCARDABLE and requires GTT. */
++       request.flags &= ~AMDGPU_GEM_CREATE_DISCARDABLE;
++-      if (request.preferred_heap & AMDGPU_GEM_DOMAIN_VRAM)
++-         request.preferred_heap = AMDGPU_GEM_DOMAIN_GTT;
++    }
++ 
++    r = ac_drm_bo_alloc(aws->dev, &request, &buf_handle);
++@@ -692,6 +696,16 @@
++    uint32_t kms_handle = 0;
++    ac_drm_bo_export(aws->dev, buf_handle, amdgpu_bo_handle_type_kms, &kms_handle);
++ 
+++   if (aws->info.family_id == FAMILY_MGFX) {
+++      struct amdgpu_bo_info actual = {0};
+++      if (ac_drm_bo_query_info(aws->dev, kms_handle, &actual) ||
+++          actual.preferred_heap != AMDGPU_GEM_DOMAIN_GTT ||
+++          !(actual.alloc_flags & AMDGPU_GEM_CREATE_CPU_GTT_USWC)) {
+++         mesa_loge("SGPU: could not verify GTT USWC allocation");
+++         goto error_va_alloc;
+++      }
+++   }
+++
++    if (initial_domain & RADEON_DOMAIN_VRAM_GTT && !(flags & RADEON_FLAG_NO_VMA)) {
++       unsigned va_gap_size = aws->check_vm ? MAX2(4 * alignment, 64 * 1024) : 0;
++ 
++@@ -1634,7 +1648,9 @@
++ 
++    /* Get initial domains. */
++    r = ac_drm_bo_query_info(aws->dev, kms_handle, &info);
++-   if (r)
+++   if (r || (aws->info.family_id == FAMILY_MGFX &&
+++             (info.preferred_heap != AMDGPU_GEM_DOMAIN_GTT ||
+++              !(info.alloc_flags & AMDGPU_GEM_CREATE_CPU_GTT_USWC))))
++       goto error;
++ 
++    r = ac_drm_va_range_alloc(aws->dev, amdgpu_gpu_va_range_general,
++@@ -1820,6 +1836,8 @@
++     struct amdgpu_bo_real *bo;
++     uint64_t va;
++     amdgpu_va_handle va_handle;
+++    if (aws->info.family_id == FAMILY_MGFX)
+++        return NULL; /* External cached pointers cannot meet the WC contract. */
++     /* Avoid failure when the size is not page aligned */
++     uint64_t aligned_size = align64(size, aws->info.gart_page_size);
++ 
++--- a/src/gallium/winsys/amdgpu/drm/amdgpu_cs.cpp
+++++ b/src/gallium/winsys/amdgpu/drm/amdgpu_cs.cpp
++@@ -7,6 +7,7 @@
++  */
++ 
++ #include "amdgpu_cs.h"
+++#include "addrlib/src/amdgpu_asic_addr.h"
++ #include "util/detect_os.h"
++ #include "util/log.h"
++ #include "amdgpu_winsys.h"
++@@ -238,6 +239,8 @@
++                               abs_timeout, 0, NULL))
++       return false;
++ 
+++   if (afence->aws->info.family_id == FAMILY_MGFX)
+++      __asm__ volatile("dmb osh" ::: "memory");
++    afence->signalled = true;
++    return true;
++ }
++@@ -312,6 +315,8 @@
++    alloc_buffer.phys_alignment = ctx->aws->info.gart_page_size;
++    alloc_buffer.preferred_heap = AMDGPU_GEM_DOMAIN_GTT;
++ 
+++   if (ctx->aws->info.family_id == FAMILY_MGFX)
+++      alloc_buffer.flags |= AMDGPU_GEM_CREATE_CPU_GTT_USWC;
++    r = ac_drm_bo_alloc(dev, &alloc_buffer, &buf_handle);
++    if (r) {
++       mesa_loge("amdgpu: amdgpu_bo_alloc failed. (%i)\n", r);
++@@ -388,6 +393,10 @@
++    uint64_t va;
++    int r;
++ 
+++   /* Do not submit a reset probe on the experimental tablet. */
+++   if (ctx->aws->info.family_id == FAMILY_MGFX)
+++      return -EIO;
+++
++    /* Older amdgpu doesn't report if the reset is complete or not. Detect
++     * it by submitting a no-op job. If it reports an error, then assume
++     * that the reset is not complete.
++@@ -558,6 +567,8 @@
++ 
++ static bool amdgpu_cs_has_user_fence(struct amdgpu_cs *acs)
++ {
+++   if (acs->aws->info.family_id == FAMILY_MGFX)
+++      return false; /* Always wait on kernel syncobjs, never poll a mapped fence. */
++    return acs->ip_type == AMD_IP_GFX ||
++           acs->ip_type == AMD_IP_COMPUTE ||
++           acs->ip_type == AMD_IP_SDMA;
++@@ -2336,7 +2347,14 @@
++       csc_current = amdgpu_csc_get_current(acs);
++       struct amdgpu_cs_context *csc_submitted = amdgpu_csc_get_submitted(acs);
++ 
++-      if (aws->info.userq_ip_mask & BITFIELD_BIT(acs->ip_type)) {
+++      if (aws->info.family_id == FAMILY_MGFX) {
+++         /* Order WC stores on the producer and submit the IB here. */
+++         __asm__ volatile("dsb sy" ::: "memory");
+++         if (acs->uses_alt_fence)
+++            amdgpu_cs_submit_ib<KERNELQ_ALT_FENCE>(acs, NULL, 0);
+++         else
+++            amdgpu_cs_submit_ib<KERNELQ>(acs, NULL, 0);
+++      } else if (aws->info.userq_ip_mask & BITFIELD_BIT(acs->ip_type)) {
++          util_queue_add_job(&aws->cs_queue, acs, &acs->flush_completed,
++                             amdgpu_cs_submit_ib<USERQ>, NULL, 0);
++       } else {
+diff --git a/exp1.2/README.md b/exp1.2/README.md
+new file mode 100644
+index 0000000..f714db0
+--- /dev/null
++++ b/exp1.2/README.md
+@@ -0,0 +1,15 @@
++# ARIEL exp1.2 • SM-X520 validation candidate
++
++Based on bbace89e4d84eb68b5479e332e9387a1c29726c8. Keep exp1.1 intact. Run only through the five manual Alpha 3 stages. No physical Alpha 3 results yet. A hang can affect Android. Stop on any instability.
++
++The owner's Alpha 2 log on X520XXUBDZJA, Android 17 kernel 6.6.127, found amdgpu 3.49.0 renderD128 (129 is display), family 147, 73a0, both revisions 02300100, flags c, 1 SE, 1 SA, CU mask f, 1 RB, 1 TCC, GB 142, GFX/compute 10.0 rings f/7, no SDMA, zero VRAM, 7533277184 total GTT. The combined check stopped before BO creation. Exact ACCEL_WORKING and IB alignment values require a fresh transcript.
++
++## Driver decisions
++
++* The older [tablet SGPU](https://github.com/Flopster101/android_kernel_samsung_gts10fewifi/tree/X520XXU1AYC5/exynos/external-modules/sgpu) include/drm/sgpu_drm.h matches the A56 lineage-24.0 copy byte for byte. Check installed firmware independently. Bit 8 hex is NON_IOCOHERENT and 4 is TMZ. Require raw c, then pass only FUSION into Mesa's desktop capability logic. Keep real zero VRAM and enforce GTT placement, accounting and WC on every ordinary BO including slabs, IBs, shader, descriptors, upload and readback. Query actual flags before mapping. Refuse cached imports and user pointers. The unused context fence page requests WC separately. GPU completion uses syncobjs instead of mapped fence polling. Skip the reset probe submit.
++* amdgpu_gem.c rejects missing GTT. FORCE_WRITECOMBINE depends on build config. GET_GEM_CREATE_INFO returns preferred domains and actual flags. For cached BOs GEM_OP_CACHESYNC (7) takes a pointer to four u32 fields for flags, offset, length and pad. A future cached path must release CPU ownership FOR_GPU with GPU_READ and/or GPU_WRITE, wait for GPU completion and return FOR_CPU with the corresponding direction before reading. amdgpu_ttm.c skips WC mappings. Do not equate ioctl success with visibility or use cached aliases. See [DMA](https://docs.kernel.org/core-api/dma-api-howto.html) and [dma-buf](https://docs.kernel.org/driver-api/dma-buf.html). Alpha 3 does not use a cached path.
++* Single-thread GFX ME COPY_DATA follows Mesa sid.h and ac_cmdbuf_cp.c. A 256-byte IB, source and destination occupy separate regions of one 4096-byte WC BO. One IB per GFX submission as required by amdgpu_cs.c. Order writes with dsb sy, require the fence within two seconds, dmb osh, then check data and guards. Barriers order WC accesses and cannot clean cached memory. The test samples one transfer. It cannot certify shader caches or sustained coherence. RadeonSI submits inline and orders shader producer writes. Worker UBO tests another producer with join. No CPU affinity guarantee. [940 issue 35](https://github.com/JimVulkan/radv-xclipse/issues/35) motivates this check.
++* [RADV v1.9.5](https://github.com/JimVulkan/radv-xclipse/blob/v1.9.5/src/amd/common/ac_gpu_info.c) selects TITAN mapping, context init, no RT and no CP DMA shader prefetch on ARIEL. Unlike 530 it disables that prefetch. Existing patch 0003 already skips the GFX10.3 helper including compute callers, disables CLEAR_STATE and register shadowing, DCC and FMASK. Retain the GFX10.3/Rembrandt AddrLib hypothesis with GFX11 ACO adaptation. The M2 header agrees with 337 context, 13 shader and 2 uconfig destination names. This cannot verify 530 context values, ISA, tiling, depth, cache events or ARIEL binning. Keep tests RGBA8 without depth or MSAA. Do not use for arbitrary GL or FP64. No desktop capability certification. OneiOS A56 bridge's zero revision and memory fallback are inappropriate for this direct node.
++* [Issue 51](https://github.com/JimVulkan/radv-xclipse/issues/51#issuecomment-8002197167) reports a local mixed dummy/DRM wait fix on Android 16 kernel 6.6.102 with software presentation. The published glibc ZIP hash was verified separately. Tagged vk_sync.c still bypasses the type loop when only one sync type is advertised. This Vulkan issue is independent of SGPU flags. Do not use stock v1.9.5 as a stability baseline. See fallback/ in the repository.
++
++Mesa and JimVulkan notices accompany the driver. This patch is MIT, Copyright 2026 X540 contributors. Original terms retained.
+diff --git a/exp1.2/device.c b/exp1.2/device.c
+new file mode 100644
+index 0000000..36a2b66
+--- /dev/null
++++ b/exp1.2/device.c
+@@ -0,0 +1,242 @@
++// SPDX-License-Identifier: MIT
++#include <amdgpu.h>
++#include <amdgpu_drm.h>
++#include <xf86drm.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <inttypes.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/mman.h>
++#include <unistd.h>
++
++#define CHECK(expr) do { printf("BEGIN %s\n",#expr); errno=0; int rc=(expr); if(rc){ \
++ fprintf(stderr,"FAIL %s returned %d (%s)\n",#expr,rc,strerror(errno?errno:abs(rc)));return 1;} \
++ printf("OK %s\n",#expr); } while(0)
++#define NEED(expr) do { if(!(expr)){fprintf(stderr,"FAIL %s (last errno=%d %s)\n",#expr,errno,strerror(errno));return 1;} } while(0)
++static int query(int fd, unsigned q, unsigned ip, void *out, unsigned size)
++{
++ struct drm_amdgpu_info req = {.return_pointer=(uintptr_t)out,.return_size=size,.query=q};
++ req.query_hw_ip.type=ip;
++ return drmIoctl(fd,DRM_IOCTL_AMDGPU_INFO,&req);
++}
++/* SGPU 3.49 GET_GEM_CREATE_INFO returns the actual TTM flags. */
++static int verify_wc(int fd, uint32_t handle)
++{
++ struct drm_amdgpu_gem_create_in actual={0};
++ struct drm_amdgpu_gem_op op={.handle=handle,.op=AMDGPU_GEM_OP_GET_GEM_CREATE_INFO,
++                               .value=(uintptr_t)&actual};
++ CHECK(drmIoctl(fd,DRM_IOCTL_AMDGPU_GEM_OP,&op));
++ printf("BO domains=%#llx flags=%#llx size=%llu\n",actual.domains,actual.domain_flags,actual.bo_size);
++ NEED(actual.domains==AMDGPU_GEM_DOMAIN_GTT);
++ NEED(actual.domain_flags & AMDGPU_GEM_CREATE_CPU_GTT_USWC);
++ NEED(actual.bo_size==4096);
++ return 0;
++}
++
++/* Mesa 26.1 sid.h and ac_emit_cp_copy_data. One GFX ME packet, no
++ * register writes, followed by a type-3 NOP filling a 256 byte IB. */
++static int visibility(amdgpu_device_handle dev, amdgpu_context_handle ctx,
++                      amdgpu_bo_handle bo, uint64_t addr, volatile uint32_t *p)
++{
++ NEED(addr && !(addr & 4095) && addr < (1ULL<<48));
++ const uint64_t src=addr+512, dst=addr+1024;
++ const uint32_t pattern=0xa53719ce;
++ p[0]=0xc0044000;
++ p[1]=1u | (5u<<8) | (1u<<20); /* memory to memory, WR_CONFIRM */
++ p[2]=src; p[3]=src>>32; p[4]=dst; p[5]=dst>>32;
++ p[6]=0xc0381000;
++ for(unsigned i=7;i<64;i++) p[i]=0;
++ p[128]=pattern;
++ p[256]=~pattern;
++ amdgpu_bo_list_handle list;
++ CHECK(amdgpu_bo_list_create(dev,1,&bo,NULL,&list));
++ struct amdgpu_cs_ib_info ib={.ib_mc_address=addr,.size=64};
++ struct amdgpu_cs_request req={.ip_type=AMDGPU_HW_IP_GFX,.resources=list,
++                               .number_of_ibs=1,.ibs=&ib};
++ puts("GFX ring 0 single-thread COPY_DATA 4 bytes, 2s fence timeout");
++ __asm__ volatile("dsb sy" ::: "memory");
++ CHECK(amdgpu_cs_submit(ctx,0,&req,1));
++ struct amdgpu_cs_fence f={.context=ctx,.ip_type=AMDGPU_HW_IP_GFX,.fence=req.seq_no};
++ uint32_t expired=0;
++ CHECK(amdgpu_cs_query_fence_status(&f,2000000000ULL,0,&expired));
++ NEED(expired==1);
++ __asm__ volatile("dmb osh" ::: "memory");
++ printf("fence complete dst=%#x expected=%#x\n",p[256],pattern);
++ for(unsigned i=64;i<1024;i++){
++  uint32_t expected=(i==128 || i==256)?pattern:0x33333333;
++  if(p[i]!=expected){fprintf(stderr,"FAIL word %u read=%#x expected=%#x\n",i,p[i],expected);return 1;}
++ }
++ CHECK(amdgpu_bo_list_destroy(list));
++ puts("PASS GFX COPY_DATA fence and guarded readback");
++ return 0;
++}
++
++int main(int argc,char **argv)
++{
++ setbuf(stdout,NULL);
++ if(argc!=3 || (strcmp(argv[1],"info") && strcmp(argv[1],"buffers") && strcmp(argv[1],"eligible"))) return 2;
++ int info=strcmp(argv[1],"buffers")!=0;
++ int fd=open(argv[2],(info?O_RDONLY:O_RDWR)|O_CLOEXEC);
++ unsigned failures=0;
++ #define GATE(x) do { if(!(x)){printf("INELIGIBLE %s\n",#x);failures++;} } while(0)
++ #define READ(x) do { errno=0; int result=(x); if(result){printf("QUERY %s rc=%d errno=%d %s\n",#x,result,errno,strerror(errno));failures++;} } while(0)
++ NEED(fd>=0);
++ drmVersionPtr v=drmGetVersion(fd);
++ NEED(v && v->name);
++ printf("node=%s name=%s drm=%d.%d.%d\n",argv[2],v->name,v->version_major,v->version_minor,v->version_patchlevel);
++ NEED(!strcmp(v->name,"amdgpu") || !strcmp(v->name,"sgpu"));
++ struct drm_amdgpu_info_device d={0};
++ READ(query(fd,AMDGPU_INFO_DEV_INFO,0,&d,sizeof d));
++ printf("family=%u id=%#x chip=%#x ext=%#x flags=%#llx SE=%u SA=%u CU=%u RB=%x TCC=%u VA=%#llx..%#llx high=%#llx..%#llx\n",
++ d.family,d.device_id,d.chip_rev,d.external_rev,d.ids_flags,d.num_shader_engines,d.num_shader_arrays_per_engine,d.cu_active_number,d.enabled_rb_pipes_mask,d.num_tcc_blocks,d.virtual_address_offset,d.virtual_address_max,d.high_va_offset,d.high_va_max);
++ unsigned active=0;
++ for(unsigned i=0;i<4;i++){
++  printf("CU[%u]",i);
++  for(unsigned j=0;j<4;j++){
++   printf(" %x",d.cu_bitmap[i][j]);
++   if(i<d.num_shader_engines && j<d.num_shader_arrays_per_engine)active|=d.cu_bitmap[i][j];
++  }
++  puts("");
++ }
++
++ struct drm_amdgpu_info_hw_ip ip[3]={0};
++ for(unsigned i=0;i<3;i++){
++  int r=query(fd,AMDGPU_INFO_HW_IP_INFO,i,&ip[i],sizeof ip[i]);
++  if(i<2) GATE(r==0);
++  printf("HW_IP %u result=%d %s version=%u.%u rings=%#x align=%u/%u\n",i,r,r?strerror(errno):"",ip[i].hw_ip_version_major,ip[i].hw_ip_version_minor,ip[i].available_rings,ip[i].ib_start_alignment,ip[i].ib_size_alignment);
++ }
++ struct drm_amdgpu_info_vram_gtt legacy={0};
++ int r=query(fd,AMDGPU_INFO_VRAM_GTT,0,&legacy,sizeof legacy);
++ printf("VRAM_GTT diagnostic result=%d vram=%llu gtt=%llu\n",r,legacy.vram_size,legacy.gtt_size);
++ struct drm_amdgpu_memory_info mem={0};
++ READ(query(fd,AMDGPU_INFO_MEMORY,0,&mem,sizeof mem));
++ printf("MEMORY vram=%llu gtt=%llu usable=%llu max=%llu\n",mem.vram.total_heap_size,mem.gtt.total_heap_size,mem.gtt.usable_heap_size,mem.gtt.max_allocation);
++ uint32_t accel=0;
++ READ(query(fd,AMDGPU_INFO_ACCEL_WORKING,0,&accel,sizeof accel));
++ printf("ACCEL_WORKING=%u\n",accel);
++ GATE(accel!=0);
++ struct drm_amdgpu_info mm={.query=AMDGPU_INFO_READ_MMR_REG,.return_size=4};
++ uint32_t gb=0;
++ mm.return_pointer=(uintptr_t)&gb;
++ mm.read_mmr_reg.dword_offset=0x263e;
++ mm.read_mmr_reg.instance=~0u;
++ mm.read_mmr_reg.count=1;
++ READ(drmIoctl(fd,DRM_IOCTL_AMDGPU_INFO,&mm));
++ printf("GB_ADDR_CONFIG=%#x\n",gb);
++ uint64_t cap=0;
++ READ(drmGetCap(fd,DRM_CAP_SYNCOBJ,&cap));
++ printf("syncobj=%"PRIu64"\n",cap);
++ GATE(cap==1);
++ cap=0;
++ READ(drmGetCap(fd,DRM_CAP_SYNCOBJ_TIMELINE,&cap));
++ printf("timeline=%"PRIu64"\n",cap);
++ GATE(cap==1);
++ const unsigned types[]={AMDGPU_INFO_FW_GFX_ME,AMDGPU_INFO_FW_GFX_MEC,AMDGPU_INFO_FW_GFX_PFP};
++ for(unsigned i=0;i<3;i++){
++  struct drm_amdgpu_info_firmware fw={0};
++  struct drm_amdgpu_info req={.query=AMDGPU_INFO_FW_VERSION,.return_pointer=(uintptr_t)&fw,
++                              .return_size=sizeof fw,.query_fw.fw_type=types[i]};
++  READ(drmIoctl(fd,DRM_IOCTL_AMDGPU_INFO,&req));
++  printf("FW type=%u version=%#x feature=%#x\n",types[i],fw.ver,fw.feature);
++ }
++ puts("INFO queries complete");
++ GATE(!strcmp(argv[2],"/dev/dri/renderD128"));
++ GATE(v->version_major==3);
++ GATE(v->version_minor==49);
++ GATE(v->version_patchlevel==0);
++ GATE(d.family==147);
++ GATE(d.device_id==0x73a0);
++ GATE(d.chip_rev==0x02300100);
++ GATE(d.external_rev==d.chip_rev);
++ GATE(gb==0x142);
++ GATE(d.num_shader_engines==1);
++ GATE(d.num_shader_arrays_per_engine==1);
++ GATE(d.cu_active_number==4);
++ GATE(active==15);
++ GATE(d.num_rb_pipes==1);
++ GATE(d.enabled_rb_pipes_mask==1);
++ GATE(d.num_tcc_blocks==1);
++ GATE(ip[0].hw_ip_version_major==10);
++ GATE(ip[0].hw_ip_version_minor==0);
++ GATE(ip[0].available_rings==15);
++ GATE(ip[1].hw_ip_version_major==10);
++ GATE(ip[1].hw_ip_version_minor==0);
++ GATE(ip[1].available_rings==7);
++ GATE(!ip[2].available_rings);
++ GATE(ip[0].ib_start_alignment && 4096%ip[0].ib_start_alignment==0);
++ GATE(ip[0].ib_size_alignment && 256%ip[0].ib_size_alignment==0);
++ GATE(sysconf(_SC_PAGESIZE)==4096);
++ GATE(mem.vram.total_heap_size==0);
++ GATE(mem.gtt.total_heap_size>0);
++ GATE(mem.gtt.usable_heap_size<=mem.gtt.total_heap_size);
++ GATE(mem.gtt.max_allocation<=mem.gtt.usable_heap_size);
++ GATE(mem.gtt.max_allocation>=4096);
++ printf("num_rb_pipes=%u\n",d.num_rb_pipes);
++ printf("SGPU NON_IOCOHERENT=%u policy=GTT USWC required, no cached fallback\n",
++        !!(d.ids_flags & 8));
++ GATE(d.ids_flags==0xc);
++ drmFreeVersion(v);
++ printf("ELIGIBILITY failures=%u\n",failures);
++ if(info){close(fd);return failures && !strcmp(argv[1],"eligible");}
++ if(failures)return 1;
++ amdgpu_device_handle dev;
++ uint32_t major,minor;
++ CHECK(amdgpu_device_initialize(fd,&major,&minor,&dev));
++ {
++  uint32_t sync;
++  CHECK(drmSyncobjCreate(fd,0,&sync));
++  CHECK(drmSyncobjSignal(fd,&sync,1));
++  CHECK(drmSyncobjWait(fd,&sync,1,0,0,NULL));
++  CHECK(drmSyncobjDestroy(fd,sync));
++  amdgpu_context_handle ctx;
++  CHECK(amdgpu_cs_ctx_create(dev,&ctx));
++  uint64_t size=sysconf(_SC_PAGESIZE),addr;
++  struct amdgpu_bo_alloc_request a={.alloc_size=size,.phys_alignment=size,.preferred_heap=AMDGPU_GEM_DOMAIN_GTT,.flags=AMDGPU_GEM_CREATE_CPU_GTT_USWC};
++  amdgpu_bo_handle bo;
++  amdgpu_va_handle va;
++  CHECK(amdgpu_bo_alloc(dev,&a,&bo));
++  CHECK(amdgpu_va_range_alloc(dev,amdgpu_gpu_va_range_general,size,size,0,&addr,&va,0));
++  CHECK(amdgpu_bo_va_op(bo,0,size,addr,AMDGPU_VM_PAGE_READABLE|AMDGPU_VM_PAGE_WRITEABLE,AMDGPU_VA_OP_MAP));
++  CHECK(amdgpu_bo_va_op(bo,0,size,addr,0,AMDGPU_VA_OP_UNMAP));
++  /* Reproduce Mesa 26.1 ac_drm_bo_va_op_raw, including its IOWR
++   * direction and zeroed timeline tail, on the same live BO. */
++  uint32_t kms;
++  CHECK(amdgpu_bo_export(bo,amdgpu_bo_handle_type_kms,&kms));
++  CHECK(verify_wc(fd,kms));
++  struct { struct drm_amdgpu_gem_va base; uint64_t tail[3]; } mesa_va={
++   .base={.handle=kms,.operation=AMDGPU_VA_OP_MAP,.va_address=addr,.map_size=size,
++    .flags=AMDGPU_VM_PAGE_READABLE|AMDGPU_VM_PAGE_WRITEABLE|AMDGPU_VM_PAGE_EXECUTABLE}};
++  _Static_assert(sizeof mesa_va==64,"build probe against libdrm 2.4.124");
++  CHECK(drmCommandWriteRead(fd,DRM_AMDGPU_GEM_VA,&mesa_va,sizeof mesa_va));
++  void *p=NULL;
++  CHECK(amdgpu_bo_cpu_map(bo,&p));
++  memset(p,0xa5,size);
++  uint32_t prime,handle;
++  CHECK(amdgpu_bo_export(bo,amdgpu_bo_handle_type_dma_buf_fd,&prime));
++  int other=open(argv[2],O_RDWR|O_CLOEXEC);
++  NEED(other>=0);
++  CHECK(drmPrimeFDToHandle(other,prime,&handle));
++  CHECK(verify_wc(other,handle));
++  union drm_amdgpu_gem_mmap m={.in.handle=handle};
++  CHECK(drmIoctl(other,DRM_IOCTL_AMDGPU_GEM_MMAP,&m));
++  void *q=mmap(NULL,size,PROT_READ|PROT_WRITE,MAP_SHARED,other,m.out.addr_ptr);
++  NEED(q!=MAP_FAILED);
++  __asm__ volatile("dsb sy" ::: "memory");
++  for(unsigned i=0;i<size;i++) NEED(((volatile unsigned char*)q)[i]==0xa5);
++  memset(q,0x33,size);
++  __asm__ volatile("dsb sy" ::: "memory");
++  for(unsigned i=0;i<size;i++) NEED(((volatile unsigned char*)p)[i]==0x33);
++  munmap(q,size);close(other);close(prime);
++  CHECK(visibility(dev,ctx,bo,addr,p));
++  CHECK(amdgpu_bo_cpu_unmap(bo));
++  CHECK(amdgpu_bo_va_op(bo,0,size,addr,0,AMDGPU_VA_OP_UNMAP));
++  CHECK(amdgpu_va_range_free(va));
++  CHECK(amdgpu_bo_free(bo));
++  CHECK(amdgpu_cs_ctx_free(ctx));
++ }
++ CHECK(amdgpu_device_deinitialize(dev));
++ close(fd);
++ return 0;
++}
+diff --git a/exp1.2/evidence/drm-uapi.txt b/exp1.2/evidence/drm-uapi.txt
+new file mode 100644
+index 0000000..2f85990
+--- /dev/null
++++ b/exp1.2/evidence/drm-uapi.txt
+@@ -0,0 +1,38 @@
++DRM_IOCTL_AMDGPU_INFO 40206445
++DRM_IOCTL_AMDGPU_CTX c0106442
++DRM_IOCTL_AMDGPU_GEM_CREATE c0206440
++DRM_IOCTL_AMDGPU_GEM_OP c0106450
++AMDGPU_GEM_OP_GET_GEM_CREATE_INFO 0
++AMDGPU_GEM_CREATE_CPU_GTT_USWC 4
++DRM_IOCTL_AMDGPU_GEM_MMAP c0086441
++DRM_IOCTL_AMDGPU_GEM_VA 40406448
++DRM_IOCTL_AMDGPU_CS c0186444
++DRM_IOCTL_AMDGPU_BO_LIST c0186443
++DRM_IOCTL_AMDGPU_GEM_METADATA c1206446
++DRM_IOCTL_AMDGPU_GEM_WAIT_IDLE c0106447
++DRM_IOCTL_AMDGPU_WAIT_CS c0206449
++AMDGPU_INFO_HW_IP_INFO 2
++AMDGPU_INFO_FW_VERSION e
++AMDGPU_INFO_DEV_INFO 16
++AMDGPU_INFO_MEMORY 19
++AMDGPU_INFO_ACCEL_WORKING 0
++AMDGPU_INFO_READ_MMR_REG 15
++AMDGPU_INFO_VRAM_GTT 14
++AMDGPU_CHUNK_ID_IB 1
++AMDGPU_CHUNK_ID_FENCE 2
++AMDGPU_CHUNK_ID_BO_HANDLES 6
++AMDGPU_CHUNK_ID_SYNCOBJ_IN 4
++AMDGPU_CHUNK_ID_SYNCOBJ_OUT 5
++AMDGPU_CHUNK_ID_SYNCOBJ_TIMELINE_WAIT 8
++AMDGPU_CHUNK_ID_SYNCOBJ_TIMELINE_SIGNAL 9
++sizeof(struct drm_amdgpu_info_hw_ip) 20
++sizeof(struct drm_amdgpu_memory_info) 60
++sizeof(struct drm_amdgpu_cs_chunk_ib) 20
++offsetof(struct drm_amdgpu_info_device,family) 10
++offsetof(struct drm_amdgpu_info_device,cu_bitmap) 38
++offsetof(struct drm_amdgpu_info_device,ids_flags) 88
++offsetof(struct drm_amdgpu_info_device,virtual_address_offset) 90
++offsetof(struct drm_amdgpu_info_device,high_va_max) 158
++offsetof(struct drm_amdgpu_info_device,num_tcc_blocks) fc
++offsetof(struct drm_amdgpu_info_device,tcc_disabled_mask) 168
++sizeof(struct drm_amdgpu_info_device) 1c0
+diff --git a/exp1.2/evidence/libdrm.txt b/exp1.2/evidence/libdrm.txt
+new file mode 100644
+index 0000000..f05e251
+--- /dev/null
++++ b/exp1.2/evidence/libdrm.txt
+@@ -0,0 +1,38 @@
++DRM_IOCTL_AMDGPU_INFO 40206445
++DRM_IOCTL_AMDGPU_CTX c0106442
++DRM_IOCTL_AMDGPU_GEM_CREATE c0206440
++DRM_IOCTL_AMDGPU_GEM_OP c0106450
++AMDGPU_GEM_OP_GET_GEM_CREATE_INFO 0
++AMDGPU_GEM_CREATE_CPU_GTT_USWC 4
++DRM_IOCTL_AMDGPU_GEM_MMAP c0086441
++DRM_IOCTL_AMDGPU_GEM_VA 40286448
++DRM_IOCTL_AMDGPU_CS c0186444
++DRM_IOCTL_AMDGPU_BO_LIST c0186443
++DRM_IOCTL_AMDGPU_GEM_METADATA c1206446
++DRM_IOCTL_AMDGPU_GEM_WAIT_IDLE c0106447
++DRM_IOCTL_AMDGPU_WAIT_CS c0206449
++AMDGPU_INFO_HW_IP_INFO 2
++AMDGPU_INFO_FW_VERSION e
++AMDGPU_INFO_DEV_INFO 16
++AMDGPU_INFO_MEMORY 19
++AMDGPU_INFO_ACCEL_WORKING 0
++AMDGPU_INFO_READ_MMR_REG 15
++AMDGPU_INFO_VRAM_GTT 14
++AMDGPU_CHUNK_ID_IB 1
++AMDGPU_CHUNK_ID_FENCE 2
++AMDGPU_CHUNK_ID_BO_HANDLES 6
++AMDGPU_CHUNK_ID_SYNCOBJ_IN 4
++AMDGPU_CHUNK_ID_SYNCOBJ_OUT 5
++AMDGPU_CHUNK_ID_SYNCOBJ_TIMELINE_WAIT 8
++AMDGPU_CHUNK_ID_SYNCOBJ_TIMELINE_SIGNAL 9
++sizeof(struct drm_amdgpu_info_hw_ip) 20
++sizeof(struct drm_amdgpu_memory_info) 60
++sizeof(struct drm_amdgpu_cs_chunk_ib) 20
++offsetof(struct drm_amdgpu_info_device,family) 10
++offsetof(struct drm_amdgpu_info_device,cu_bitmap) 38
++offsetof(struct drm_amdgpu_info_device,ids_flags) 88
++offsetof(struct drm_amdgpu_info_device,virtual_address_offset) 90
++offsetof(struct drm_amdgpu_info_device,high_va_max) 158
++offsetof(struct drm_amdgpu_info_device,num_tcc_blocks) fc
++offsetof(struct drm_amdgpu_info_device,tcc_disabled_mask) 168
++sizeof(struct drm_amdgpu_info_device) 1b8
+diff --git a/exp1.2/evidence/sgpu.txt b/exp1.2/evidence/sgpu.txt
+new file mode 100644
+index 0000000..eefb2b7
+--- /dev/null
++++ b/exp1.2/evidence/sgpu.txt
+@@ -0,0 +1,38 @@
++DRM_IOCTL_AMDGPU_INFO 40206445
++DRM_IOCTL_AMDGPU_CTX c0106442
++DRM_IOCTL_AMDGPU_GEM_CREATE c0206440
++DRM_IOCTL_AMDGPU_GEM_OP c0106450
++AMDGPU_GEM_OP_GET_GEM_CREATE_INFO 0
++AMDGPU_GEM_CREATE_CPU_GTT_USWC 4
++DRM_IOCTL_AMDGPU_GEM_MMAP c0086441
++DRM_IOCTL_AMDGPU_GEM_VA 40286448
++DRM_IOCTL_AMDGPU_CS c0186444
++DRM_IOCTL_AMDGPU_BO_LIST c0186443
++DRM_IOCTL_AMDGPU_GEM_METADATA c1206446
++DRM_IOCTL_AMDGPU_GEM_WAIT_IDLE c0106447
++DRM_IOCTL_AMDGPU_WAIT_CS c0206449
++AMDGPU_INFO_HW_IP_INFO 2
++AMDGPU_INFO_FW_VERSION e
++AMDGPU_INFO_DEV_INFO 16
++AMDGPU_INFO_MEMORY 19
++AMDGPU_INFO_ACCEL_WORKING 0
++AMDGPU_INFO_READ_MMR_REG 15
++AMDGPU_INFO_VRAM_GTT 14
++AMDGPU_CHUNK_ID_IB 1
++AMDGPU_CHUNK_ID_FENCE 2
++AMDGPU_CHUNK_ID_BO_HANDLES 6
++AMDGPU_CHUNK_ID_SYNCOBJ_IN 4
++AMDGPU_CHUNK_ID_SYNCOBJ_OUT 5
++AMDGPU_CHUNK_ID_SYNCOBJ_TIMELINE_WAIT 8
++AMDGPU_CHUNK_ID_SYNCOBJ_TIMELINE_SIGNAL 9
++sizeof(struct drm_amdgpu_info_hw_ip) 20
++sizeof(struct drm_amdgpu_memory_info) 60
++sizeof(struct drm_amdgpu_cs_chunk_ib) 20
++offsetof(struct drm_amdgpu_info_device,family) 10
++offsetof(struct drm_amdgpu_info_device,cu_bitmap) 38
++offsetof(struct drm_amdgpu_info_device,ids_flags) 88
++offsetof(struct drm_amdgpu_info_device,virtual_address_offset) 90
++offsetof(struct drm_amdgpu_info_device,high_va_max) 158
++offsetof(struct drm_amdgpu_info_device,num_tcc_blocks) fc
++offsetof(struct drm_amdgpu_info_device,tcc_disabled_mask) 168
++sizeof(struct drm_amdgpu_info_device) 170
+diff --git a/exp1.2/package-lab b/exp1.2/package-lab
+new file mode 100644
+index 0000000..0d11f6e
+--- /dev/null
++++ b/exp1.2/package-lab
+@@ -0,0 +1,13 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++set -euo pipefail
++D=$(cd "$(dirname "$0")" && pwd)
++B=$(realpath "${1:?completed exp1.2 build}")
++L=$D/../X540-Lab
++bash "$L/validation/package-kit" "$B"
++unzip -p "$D/../releases/x540-lab-alpha2/X540-Lab-alpha2.apk" assets/bundle.tar | tar -xOf - base.gz > "$B/base.gz"
++export LAB_MANIFEST=$(sha256sum "$B/pkg/opt/x540/SHA256SUMS" | cut -d' ' -f1)
++export LAB_PAYLOAD=$(sha256sum "$L/validation/testkit/payload.tar.gz" | cut -d' ' -f1)
++bash "$L/build-apk" "$B/base.gz" "$B/X540-validation-alpha.zip"
++bash "$L/test"
++python3 "$L/validation/test-runner.py"
+diff --git a/exp1.2/prepare b/exp1.2/prepare
+new file mode 100644
+index 0000000..c19388f
+--- /dev/null
++++ b/exp1.2/prepare
+@@ -0,0 +1,20 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++set -euo pipefail
++D=$(cd "$(dirname "$0")" && pwd)
++B=$(realpath "${1:?new working directory}")
++mkdir -p "$B/kit"
++K=$B/kit
++(cd "$D/../exp1.1" && sha256sum --quiet -c SHA256SUMS)
++cp -a "$D"/../exp1.1/noble-kit/. "$K/"
++cp "$D"/*.patch "$K/patches/"
++cp "$D"/*.c "$K/tests/"
++cp -r "$D/evidence" "$K/"
++sed -i 's/exp1\.1/exp1.2/g' "$K/package" "$K/scripts/remove"
++sed -i '/VAL(DRM_IOCTL_AMDGPU_GEM_CREATE);/a\ VAL(DRM_IOCTL_AMDGPU_GEM_OP);VAL(AMDGPU_GEM_OP_GET_GEM_CREATE_INFO);VAL(AMDGPU_GEM_CREATE_CPU_GTT_USWC);' "$K/tests/abi.c"
++cat > "$K/scripts/run" <<'END'
++#!/bin/sh
++echo 'Use X540 Lab Alpha 3 or tablet.py for staged validation.' >&2
++exit 2
++END
++cp "$D/README.md" "$K/REPORT.md"
+diff --git a/exp1.2/profile.c b/exp1.2/profile.c
+new file mode 100644
+index 0000000..94f844d
+--- /dev/null
++++ b/exp1.2/profile.c
+@@ -0,0 +1,92 @@
++// SPDX-License-Identifier: MIT
++/* Link against the actual ARM64 Mesa objects, wrapping just device queries. */
++#include "ac_gpu_info.h"
++#include "ac_linux_drm.h"
++#include "ac_surface.h"
++#include "ac_cmdbuf.h"
++#include "sid.h"
++#include "ac_xclipse_ctxinit.h"
++#include "util/u_sync_provider.h"
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++static int scenario;
++static struct util_sync_provider provider;
++struct util_sync_provider *__wrap_ac_drm_device_get_sync_provider(ac_drm_device *dev)
++{
++ provider.wait=(void*)1; /* presence only, never called */
++ return &provider;
++}
++int __wrap_ac_drm_query_pci_bus_info(ac_drm_device *dev,struct radeon_info *info){return -1;}
++int __wrap_ac_drm_query_gpu_info(ac_drm_device *dev,struct amdgpu_gpu_info *g)
++{
++ memset(g,0,sizeof *g);g->gb_addr_cfg=scenario==1?0:0x142;return 0;
++}
++int __wrap_ac_drm_query_info(ac_drm_device *dev,unsigned q,unsigned n,void *out)
++{
++ if(q==AMDGPU_INFO_DEV_INFO){
++  struct drm_amdgpu_info_device d={
++   .chip_rev=scenario==12?0x02300101:scenario==13?0x02600200:scenario==14?0:0x02300100,.device_id=scenario==2?1:0x73a0,.family=scenario==3?144:147,
++   .external_rev=scenario==12?0x02300101:scenario==14?0:scenario==15?0x02600200:scenario==16?0:0x02300100,
++   .num_shader_engines=1,.num_shader_arrays_per_engine=1,.ids_flags=scenario==4?8:12,
++   .cu_bitmap={{scenario==5?0:15}},.cu_active_number=4,.num_cu_per_sh=4,
++   .num_rb_pipes=scenario==17?2:1,.enabled_rb_pipes_mask=1,.num_tcc_blocks=1,
++   .gart_page_size=4096,.pte_fragment_size=65536,.gpu_counter_freq=24000,
++   .virtual_address_alignment=4096,.num_hw_gfx_contexts=8};
++  memcpy(out,&d,sizeof d);return 0;
++ }
++ if(q==AMDGPU_INFO_MEMORY){
++  struct drm_amdgpu_memory_info *m=out;
++  m->gtt.usable_heap_size=1ULL<<32;m->gtt.max_allocation=1ULL<<30;m->gtt.total_heap_size=scenario==6?0:1ULL<<32;return 0;
++ }
++ return -22;
++}
++int __wrap_ac_drm_query_hw_ip_count(ac_drm_device *dev,unsigned type,uint32_t *n){*n=1;return 0;}
++int __wrap_ac_drm_query_hw_ip_info(ac_drm_device *dev,unsigned type,unsigned inst,struct drm_amdgpu_info_hw_ip *ip)
++{
++ if(type>1)return -22;
++ ip->available_rings=type?7:15;ip->hw_ip_version_major=scenario==7?11:10;
++ ip->ib_start_alignment=ip->ib_size_alignment=32;return 0;
++}
++int __wrap_ac_drm_query_firmware_version(ac_drm_device *dev,unsigned type,unsigned ip,unsigned idx,uint32_t *ver,uint32_t *feat)
++{*ver=*feat=0;return scenario==8?-22:0;}
++int __wrap_ac_drm_query_sw_info(ac_drm_device *dev,enum amdgpu_sw_info key,void *out){*(uint32_t*)out=0;return 0;}
++int __wrap_ac_drm_query_video_caps_info(ac_drm_device *dev,unsigned type,unsigned size,void *out){return -22;}
++int main(void)
++{
++ setbuf(stdout,NULL);
++ for(scenario=0;scenario<18;scenario++){
++  struct radeon_info info={.drm_major=3,.drm_minor=scenario==9?50:49,.is_virtio=scenario==10};
++  setenv("X540_EXPERIMENTAL",scenario==11?"0":"1",1);
++  int r=ac_query_gpu_info(-1,NULL,&info,false);
++  if(scenario){
++   if(r==AC_QUERY_GPU_INFO_SUCCESS)return 1;
++   printf("rejected synthetic case %d\n",scenario);continue;
++  }
++  if(r!=AC_QUERY_GPU_INFO_SUCCESS || info.family!=CHIP_REMBRANDT || info.gfx_level!=GFX10_3 ||
++     info.has_dedicated_vram || info.max_heap_size_kb!=4194304 || info.has_vm_always_valid ||
++     info.num_cu!=4 || info.num_tile_pipes!=4)return 2;
++  uint64_t align=0;
++  struct ac_addrlib *lib=ac_addrlib_create(&info,&align);
++  if(!lib || !align)return 3;
++  printf("synthetic MGFX, Rembrandt GFX10.3, CU=%u, AddrLib max alignment=%llu\n",info.num_cu,(unsigned long long)align);
++  ac_addrlib_destroy(lib);
++  if(info.has_userptr || info.has_tmz_support || info.vram_size_kb || info.has_clear_state || info.has_kernelq_reg_shadowing)return 4;
++  if(!ac_titan_run_split(SI_CONTEXT_REG_OFFSET,0,3) ||
++     ac_titan_remap_dw(SI_SH_REG_OFFSET,0xc8)!=0x86 ||
++     ac_titan_remap_dw(CIK_UCONFIG_REG_OFFSET,0x261)!=0x262)return 5;
++  struct ac_pm4_state *pm=ac_pm4_create_sized(&info,false,4096,false);
++  if(!pm)return 6;
++  ac_pm4_set_reg(pm,SI_CONTEXT_REG_OFFSET+4*0x2d5,123);
++  ac_pm4_set_reg(pm,SI_CONTEXT_REG_OFFSET+4*0x29b,456);
++  ac_pm4_finalize(pm);
++  if(pm->ndw!=6 || pm->pm4[1]!=0x2a6 || pm->pm4[2]!=123 ||
++     pm->pm4[4]!=0x241 || pm->pm4[5]!=456)return 7;
++  for(unsigned i=0;i<ARRAY_SIZE(ac_xclipse_ctx_init);i++)
++   ac_pm4_set_reg(pm,ac_xclipse_ctx_init[i].reg,ac_xclipse_ctx_init[i].val);
++  ac_pm4_finalize(pm);
++  printf("PM4 remap verified, context defaults + test writes %u dwords, no submission\n",pm->ndw);
++  ac_pm4_free_state(pm);
++ }
++ return 0;
++}
+diff --git a/exp1.2/render.c b/exp1.2/render.c
+new file mode 100644
+index 0000000..ab6ab1b
+--- /dev/null
++++ b/exp1.2/render.c
+@@ -0,0 +1,204 @@
++// SPDX-License-Identifier: MIT
++#define GL_GLEXT_PROTOTYPES 1
++#include <GL/glx.h>
++#include <EGL/egl.h>
++#include <EGL/eglext.h>
++#include <gbm.h>
++#include <stdio.h>
++#include <string.h>
++#include <stdlib.h>
++#include <fcntl.h>
++#include <unistd.h>
++#include <errno.h>
++
++#define REQUIRE(x) do { printf("BEGIN %s\n",#x); if(!(x)){fprintf(stderr,"FAIL line %d %s (EGL=%#x errno=%d)\n",__LINE__,#x,eglGetError(),errno);exit(1);} } while(0)
++static GLuint shader(GLenum type,const char *src)
++{
++ GLuint s=glCreateShader(type);
++ glShaderSource(s,1,&src,NULL);
++ puts("BEGIN glCompileShader");
++ glCompileShader(s);
++ GLint ok=0;
++ glGetShaderiv(s,GL_COMPILE_STATUS,&ok);
++ if(!ok){
++  char msg[2048]={0};
++  glGetShaderInfoLog(s,sizeof msg,NULL,msg);
++  fprintf(stderr,"Shader %x: %s\n",type,msg);
++  exit(1);
++ }
++ return s;
++}
++static int native(const char *r)
++{
++ const char prefix[]="Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49";
++ return r && !strncmp(r,prefix,sizeof prefix-1);
++}
++#include <pthread.h>
++static int threaded;
++static void *upload(void *map)
++{
++ volatile float *values=map;
++ for(int i=0;i<16;i++)values[i]=(float)((i*7+3)%16);
++#ifdef __aarch64__
++ __asm__ volatile("dsb sy" ::: "memory");
++#endif
++ return NULL;
++}
++static void draw(int window)
++{
++ const char *r=(const char*)glGetString(GL_RENDERER);
++ REQUIRE(r);
++ printf("GL_RENDERER=%s\nGL_VENDOR=%s GL_VERSION=%s\n",r,glGetString(GL_VENDOR),glGetString(GL_VERSION));
++#ifdef HOST_CONTROL
++ REQUIRE(!native(r) && strstr(r,"llvmpipe"));
++ puts("HOST CONTROL ONLY: software correctly rejected by native predicate");
++#else
++ REQUIRE(native(r));
++#endif
++ if(!window){
++  GLuint fb,rb;
++  glGenFramebuffers(1,&fb);
++  glBindFramebuffer(GL_FRAMEBUFFER,fb);
++  glGenRenderbuffers(1,&rb);
++  glBindRenderbuffer(GL_RENDERBUFFER,rb);
++  glRenderbufferStorage(GL_RENDERBUFFER,GL_RGBA8,64,64);
++  glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_RENDERBUFFER,rb);
++  REQUIRE(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
++ }
++ GLuint vao;
++ glGenVertexArrays(1,&vao);
++ glBindVertexArray(vao);
++ GLuint p=glCreateProgram();
++ glAttachShader(p,shader(GL_VERTEX_SHADER,"#version 330 core\n"
++  "void main(){vec2 v=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(2*v-1,0,1);}"));
++ glAttachShader(p,shader(GL_FRAGMENT_SHADER,threaded ?
++  "#version 330 core\nlayout(std140) uniform Data { vec4 v[4]; }; out vec4 c;"
++  "void main(){int i=int(gl_FragCoord.x)%16;float x=v[i/4][i%4];"
++  "c=vec4(x<8.?1.:0.,x>=8.?1.:0.,gl_FragCoord.y<32.?1.:0.,1.);}" :
++  "#version 330 core\n"
++  "out vec4 c; void main(){c=gl_FragCoord.x<32.?vec4(1,0,0,1):vec4(0,1,0,1);}"));
++ puts("BEGIN glLinkProgram");
++ glLinkProgram(p);
++ GLint ok=0;
++ glGetProgramiv(p,GL_LINK_STATUS,&ok);
++ if(!ok){
++  char msg[2048]={0};
++  glGetProgramInfoLog(p,sizeof msg,NULL,msg);
++  fprintf(stderr,"Link: %s\n",msg);
++  exit(1);
++ }
++ puts("GLSL 330 compiled and linked");
++ glUseProgram(p);
++ if(threaded){
++  GLuint ubo;
++  glGenBuffers(1,&ubo);
++  glBindBuffer(GL_UNIFORM_BUFFER,ubo);
++  glBufferData(GL_UNIFORM_BUFFER,64,NULL,GL_STREAM_DRAW);
++  void *map=glMapBufferRange(GL_UNIFORM_BUFFER,0,64,GL_MAP_WRITE_BIT|GL_MAP_INVALIDATE_BUFFER_BIT);
++  REQUIRE(map);
++  pthread_t producer;
++  REQUIRE(!pthread_create(&producer,NULL,upload,map));
++  REQUIRE(!pthread_join(producer,NULL));
++  REQUIRE(glUnmapBuffer(GL_UNIFORM_BUFFER));
++  GLuint block=glGetUniformBlockIndex(p,"Data");
++  REQUIRE(block!=GL_INVALID_INDEX);
++  glUniformBlockBinding(p,block,0);
++  glBindBufferBase(GL_UNIFORM_BUFFER,0,ubo);
++  REQUIRE(glGetError()==GL_NO_ERROR);
++ }
++ glViewport(0,0,64,64);
++ glClearColor(0,0,1,1);
++ glClear(GL_COLOR_BUFFER_BIT);
++ puts("BEGIN glDrawArrays");
++ glDrawArrays(GL_TRIANGLES,0,3);
++ GLsync fence=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
++ REQUIRE(fence);
++ puts("BEGIN GLenum status=glClientWaitSync");
++ GLenum status=glClientWaitSync(fence,GL_SYNC_FLUSH_COMMANDS_BIT,5000000000ULL);
++ printf("GL fence result=%#x\n",status);
++ REQUIRE(status==GL_ALREADY_SIGNALED || status==GL_CONDITION_SATISFIED);
++ glDeleteSync(fence);
++ unsigned char pixels[64*64][4]={0};
++ puts("BEGIN glReadPixels");
++ glReadPixels(0,0,64,64,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
++ REQUIRE(glGetError()==GL_NO_ERROR);
++ for(int i=0;i<4096;i++){
++  unsigned char *v=pixels[i];
++  int left=threaded ? (i*7+3)%16<8 : i%64<32;
++  if(v[0]!=255*left || v[1]!=255*!left || v[2]!=255*(threaded && i<2048) || v[3]!=255){
++   fprintf(stderr,"FAIL pixel (%d,%d) RGBA %u %u %u %u\n",i%64,i/64,v[0],v[1],v[2],v[3]);
++   exit(1);
++  }
++ }
++ puts("4096 pixels correct");
++ if(threaded)puts("PASS worker UBO and two-axis readback");
++}
++static void present(void)
++{
++ Display *d=XOpenDisplay(NULL);
++ REQUIRE(d);
++ int a[]={GLX_RGBA,GLX_DOUBLEBUFFER,GLX_RED_SIZE,8,GLX_GREEN_SIZE,8,GLX_BLUE_SIZE,8,None};
++ XVisualInfo *v=glXChooseVisual(d,DefaultScreen(d),a);
++ REQUIRE(v);
++ Window root=RootWindow(d,v->screen);
++ XSetWindowAttributes w={.colormap=XCreateColormap(d,root,v->visual,AllocNone),.override_redirect=True};
++ Window win=XCreateWindow(d,root,0,0,64,64,0,v->depth,InputOutput,v->visual,CWColormap|CWOverrideRedirect,&w);
++ XMapRaised(d,win);
++ XSync(d,False);
++ GLXContext c=glXCreateContext(d,v,NULL,True);
++ REQUIRE(c && glXIsDirect(d,c) && glXMakeCurrent(d,win,c));
++ draw(1);
++ puts("BEGIN glXSwapBuffers");
++ glXSwapBuffers(d,win);
++ glXWaitGL();
++ int verified=0;
++ for(int i=0;i<50 && !verified;i++){
++  XImage *img=XGetImage(d,win,0,0,64,64,AllPlanes,ZPixmap);
++  REQUIRE(img);
++  unsigned long rgb=v->red_mask|v->green_mask|v->blue_mask;
++  verified=(XGetPixel(img,8,32)&rgb)==v->red_mask && (XGetPixel(img,56,32)&rgb)==v->green_mask;
++  XDestroyImage(img);
++  if(!verified)usleep(20000);
++ }
++ REQUIRE(verified);
++ puts("GLX swap and XGetImage verified");
++ glXMakeCurrent(d,None,NULL);
++ glXDestroyContext(d,c);
++ XDestroyWindow(d,win);
++ XFree(v);
++ XCloseDisplay(d);
++}
++int main(int argc,char **argv)
++{
++ setbuf(stdout,NULL);
++ if(argc==2 && !strcmp(argv[1],"x11")){present();return 0;}
++ threaded=argc==3 && !strcmp(argv[2],"threads");
++ if(argc!=2 && !threaded)return 2;
++#ifdef HOST_CONTROL
++ EGLDisplay d=eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,NULL,NULL);
++#else
++ int fd=open(argv[1],O_RDWR|O_CLOEXEC);
++ REQUIRE(fd>=0);
++ puts("BEGIN struct gbm_device *g=gbm_create_device");
++ struct gbm_device *g=gbm_create_device(fd);
++ REQUIRE(g);
++ printf("GBM backend=%s\n",gbm_device_get_backend_name(g));
++ EGLDisplay d=eglGetPlatformDisplay(EGL_PLATFORM_GBM_KHR,g,NULL);
++#endif
++ REQUIRE(d!=EGL_NO_DISPLAY && eglInitialize(d,NULL,NULL));
++ REQUIRE(eglBindAPI(EGL_OPENGL_API));
++ EGLint attr[]={EGL_CONTEXT_MAJOR_VERSION,3,EGL_CONTEXT_MINOR_VERSION,3,
++ EGL_CONTEXT_OPENGL_PROFILE_MASK,EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,EGL_NONE};
++ puts("BEGIN EGLContext c=eglCreateContext");
++ EGLContext c=eglCreateContext(d,EGL_NO_CONFIG_KHR,EGL_NO_CONTEXT,attr);
++ REQUIRE(c!=EGL_NO_CONTEXT);
++ REQUIRE(eglMakeCurrent(d,EGL_NO_SURFACE,EGL_NO_SURFACE,c));
++ draw(0);
++ eglMakeCurrent(d,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);
++ eglDestroyContext(d,c);
++ eglTerminate(d);
++#ifndef HOST_CONTROL
++ gbm_device_destroy(g);close(fd);
++#endif
++ return 0;
++}
+diff --git a/exp1.2/tests/mock.c b/exp1.2/tests/mock.c
+new file mode 100644
+index 0000000..2d2d4a2
+--- /dev/null
++++ b/exp1.2/tests/mock.c
+@@ -0,0 +1,52 @@
++// SPDX-License-Identifier: MIT
++// Synthetic read-only ARM64 exercise of the packaged info probe.
++#include <amdgpu_drm.h>
++#include <xf86drm.h>
++#include <fcntl.h>
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++int open(const char *path,int flags,...)
++{
++ if(strcmp(path,"/dev/dri/renderD128") || (flags&O_ACCMODE)!=O_RDONLY)abort();
++ return dup(0);
++}
++drmVersionPtr drmGetVersion(int fd)
++{
++ static drmVersion version={.version_major=3,.version_minor=49,.name="amdgpu"};
++ return &version;
++}
++void drmFreeVersion(drmVersionPtr v){}
++int drmGetCap(int fd,uint64_t q,uint64_t *v){*v=1;return 0;}
++int drmIoctl(int fd,unsigned long cmd,void *arg)
++{
++ if(cmd!=DRM_IOCTL_AMDGPU_INFO)abort();
++ struct drm_amdgpu_info *req=arg;
++ void *out=(void*)(uintptr_t)req->return_pointer;
++ int bad=getenv("BAD")!=NULL;
++ switch(req->query){
++ case AMDGPU_INFO_DEV_INFO:
++  *(struct drm_amdgpu_info_device*)out=(struct drm_amdgpu_info_device){
++   .device_id=0x73a0,.chip_rev=0x02300100,.external_rev=0x02300100,.family=147,
++   .num_shader_engines=1,.num_shader_arrays_per_engine=1,.ids_flags=bad?4:12,
++   .cu_bitmap={{15}},.cu_active_number=4,.num_rb_pipes=1,.enabled_rb_pipes_mask=1,.num_tcc_blocks=bad?2:1};
++  break;
++ case AMDGPU_INFO_HW_IP_INFO:
++  *(struct drm_amdgpu_info_hw_ip*)out=(struct drm_amdgpu_info_hw_ip){
++   .available_rings=(unsigned[]){15,7,0}[req->query_hw_ip.type],
++   .hw_ip_version_major=10,.ib_start_alignment=32,.ib_size_alignment=32};
++  break;
++ case AMDGPU_INFO_MEMORY:{
++  struct drm_amdgpu_memory_info *m=out;
++  m->gtt.total_heap_size=7533277184ULL;
++  m->gtt.usable_heap_size=7531012096ULL;
++  m->gtt.max_allocation=5648259072ULL;
++  break;
++ }
++ case AMDGPU_INFO_ACCEL_WORKING: *(unsigned*)out=!bad;break;
++ case AMDGPU_INFO_READ_MMR_REG: *(unsigned*)out=0x142;break;
++ case AMDGPU_INFO_FW_VERSION: case AMDGPU_INFO_VRAM_GTT:break;
++ default:abort();
++ }
++ return 0;
++}
+diff --git a/exp1.2/tests/replay b/exp1.2/tests/replay
+new file mode 100644
+index 0000000..d8848b5
+--- /dev/null
++++ b/exp1.2/tests/replay
+@@ -0,0 +1,16 @@
++#!/bin/bash
++set -eo pipefail
++D=$(cd "$(dirname "$0")" && pwd)
++cd "$1"
++source ./env
++aarch64-linux-gnu-gcc-14 --sysroot="$PWD/sys" -shared -fPIC -Isys/usr/include/libdrm "$D/mock.c" -o mock-info.so
++q=(qemu-aarch64 -L sys -E LD_PRELOAD="$PWD/mock-info.so" pkg/opt/x540/bin/device)
++"${q[@]}" info /dev/dri/renderD128 >good.log
++grep -Fx 'ELIGIBILITY failures=0' good.log
++rc=0
++BAD=1 "${q[@]}" eligible /dev/dri/renderD128 >bad.log || rc=$?
++test "$rc" = 1
++grep -Fx 'ACCEL_WORKING=0' bad.log
++grep -Fx 'ELIGIBILITY failures=3' bad.log
++grep '^INELIGIBLE ' bad.log
++echo 'PASS synthetic info only. ACCEL, TCC and DMA failures independently reported.'
+diff --git a/fallback/README.md b/fallback/README.md
+new file mode 100644
+index 0000000..11f85e3
+--- /dev/null
++++ b/fallback/README.md
+@@ -0,0 +1,5 @@
++# Independent control, deferred until tablet evidence
++
++Run `bash /absolute/path/to/fallback/control` from an empty directory. This inspects the exact published ARM64 glibc ZIP and checks a source patch against JimVulkan/radv-xclipse 1fb017bd6fd0509b82f08463b89b53d05409b35f. Keep the upstream NOTICE and MIT terms. The patch removes the three early returns described by [the tester](https://github.com/JimVulkan/radv-xclipse/issues/51#issuecomment-8002197167) so signal, reset and wait retain per-object type checks even when only one sync type is advertised. Temporary WSI dummy semaphores need these checks. The ZIP is stock and still unfit as a stability baseline.
++
++If direct GL fails after investigation, apply mixed-sync.patch to a clean full checkout at that exact commit with git apply, rebuild using upstream build-glibc.sh and retain the new binary hash. Start with a separate private ICD JSON containing the absolute path to the rebuilt library and VK_DRIVER_FILES pointing only to that JSON. Never use install.sh against system paths. Verify Vulkan device identity, queue copy, fence, offscreen pixels, mixed dummy/timeline waits and software presentation separately before adding an isolated [Zink](https://docs.mesa3d.org/drivers/zink.html) prefix. Check actual GPU and presentation independently. Neither the patch nor the stock archive has been exercised here on the tablet.
+diff --git a/fallback/control b/fallback/control
+new file mode 100644
+index 0000000..09da323
+--- /dev/null
++++ b/fallback/control
+@@ -0,0 +1,19 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++# Run in a fresh directory. Never installs the ICD or touches a GPU.
++set -euo pipefail
++D=$(cd "$(dirname "$0")" && pwd)
++asset=radv-xclipse-glibc-27.0.0-devel-1fb017b.zip
++commit=1fb017bd6fd0509b82f08463b89b53d05409b35f
++test ! -e src && test ! -e stock || exit 2
++if ! test -s "$asset"; then curl -fL "https://github.com/JimVulkan/radv-xclipse/releases/download/v1.9.5/$asset" -o "$asset"; fi
++echo "457b19ef3d26a7a8593b798697df6acec7fbaff5039cd6aff9f91c4801f8fef7  $asset" | sha256sum -c
++unzip -q "$asset" -d stock
++readelf -h stock/*/libvulkan_radeon.so | grep AArch64
++mkdir -p src/vulkan/runtime
++file=src/vulkan/runtime/vk_sync.c
++curl -fsSL "https://raw.githubusercontent.com/JimVulkan/radv-xclipse/$commit/$file" -o "$file"
++echo '5c076d8ee3d02cf961c88f0313ec950d92fdd37699980ef0de8af59f6f8a6aab  src/vulkan/runtime/vk_sync.c' | sha256sum -c
++patch --fuzz=0 -p1 < "$D/mixed-sync.patch"
++if grep -F 'supported_sync_types[1] == NULL' "$file"; then exit 1; fi
++echo 'Source patch applied only. Stock ICD remains unmodified.'
+diff --git a/fallback/mixed-sync.patch b/fallback/mixed-sync.patch
+new file mode 100644
+index 0000000..efceeb5
+--- /dev/null
++++ b/fallback/mixed-sync.patch
+@@ -0,0 +1,40 @@
++--- a/src/vulkan/runtime/vk_sync.c
+++++ b/src/vulkan/runtime/vk_sync.c
++@@ -171,12 +171,6 @@
++    if (signals[0].sync->type->signal_many == NULL)
++       return false;
++ 
++-   /* If we only have one sync type, there's no need to check everything */
++-   if (device->physical->supported_sync_types[1] == NULL) {
++-      assert(signals[0].sync->type == device->physical->supported_sync_types[0]);
++-      return true;
++-   }
++-
++    for (uint32_t i = 1; i < signal_count; i++) {
++       if (signals[i].sync->type != signals[0].sync->type)
++          return false;
++@@ -242,11 +236,6 @@
++    if (syncs[0]->type->reset_many == NULL)
++       return false;
++ 
++-   if (device->physical->supported_sync_types[1] == NULL) {
++-      assert(syncs[0]->type == device->physical->supported_sync_types[0]);
++-      return true;
++-   }
++-
++    for (uint32_t i = 1; i < sync_count; i++) {
++       if (syncs[i]->type != syncs[0]->type)
++          return false;
++@@ -376,12 +365,6 @@
++        !(waits[0].sync->type->features & VK_SYNC_FEATURE_WAIT_ANY))
++       return false;
++ 
++-   /* If we only have one sync type, there's no need to check everything */
++-   if (device->physical->supported_sync_types[1] == NULL) {
++-      assert(waits[0].sync->type == device->physical->supported_sync_types[0]);
++-      return true;
++-   }
++-
++    for (uint32_t i = 0; i < wait_count; i++) {
++       assert_valid_wait(waits[i].sync, waits[i].wait_value, wait_flags);
++       if (waits[i].sync->type != waits[0].sync->type)
