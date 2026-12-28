@@ -1,0 +1,1254 @@
+diff --git a/README.md b/README.md
+index 18b181c..8194e22 100644
+--- a/README.md
++++ b/README.md
+@@ -1,5 +1,5 @@
+ # RadeonSI-x540-Linux
+ 
+-[Alpha 5 APK, source and checksums](releases/x540-lab-alpha5/) · [Build guide](X540-Lab/README.md) · [Hardware findings](exp1.4/README.md) · [Alpha 4](releases/x540-lab-alpha4/) · [Deferred RADV control](fallback/)
++[Alpha 6 APK, source and checksums](releases/x540-lab-alpha6/) · [Build guide](X540-Lab/README.md) · [Hardware findings and handoff](bridge/README.md) · [Alpha 5](releases/x540-lab-alpha5/) · [Deferred RADV control](fallback/)
+ 
+-SM-X520 Alpha 4 passed the GFX copy and linear texture upload checks. The separate renderbuffer clear failed before the application draw. Alpha 5 isolates the graphics clear path. Native desktop rendering remains unverified.
++SM-X520 Alpha 5 passed the guarded graphics copy, offscreen shader draw and worker upload with verified pixels. The external X server connection failed before GLX. Alpha 6 keeps the exp1.4 driver and adds a private Xvfb frame-copy check. Desktop acceleration remains unverified.
+diff --git a/X540-Lab/AndroidManifest.xml b/X540-Lab/AndroidManifest.xml
+index 205e3ab..31c7eb6 100644
+--- a/X540-Lab/AndroidManifest.xml
++++ b/X540-Lab/AndroidManifest.xml
+@@ -1,8 +1,8 @@
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+-    package="org.onelinux.x540lab" android:versionCode="5" android:versionName="1.0-alpha5">
++    package="org.onelinux.x540lab" android:versionCode="6" android:versionName="1.0-alpha6">
+     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
+     <application android:allowBackup="false" android:debuggable="false" android:usesCleartextTraffic="false"
+-        android:icon="@drawable/chip" android:label="X540 Lab α5" android:theme="@style/Lab">
++        android:icon="@drawable/chip" android:label="X540 Lab α6" android:theme="@style/Lab">
+         <activity android:name="org.onelinux.x540lab.MainActivity" android:exported="true" android:launchMode="singleTop"
+             android:windowSoftInputMode="adjustResize">
+             <intent-filter>
+diff --git a/X540-Lab/README.md b/X540-Lab/README.md
+index 7d146b0..0661a88 100644
+--- a/X540-Lab/README.md
++++ b/X540-Lab/README.md
+@@ -1,26 +1,27 @@
+-# X540 Lab Alpha 5
++# X540 Lab Alpha 6
+ 
+ Use this standalone diagnostic on the SM-X520 with existing temporary root and SELinux enforcing. Save work and keep at least 500 MiB free. This APK contains Ubuntu Base 24.04.5 ARM64 and the native Mesa 26.1.0 exp1.4 RadeonSI candidate. It uses no VM, Vulkan wrapper or software renderer. Android shares the kernel and can freeze or reboot during a GPU test.
+ 
+-Package org.onelinux.x540lab.alpha5 installs alongside Alpha 4 and uses the same signing certificate. Keep the old transcript. Do not mix sessions. Use the owning app for cleanup. Only one session should be active.
++Package org.onelinux.x540lab.alpha6 installs alongside Alpha 5 and uses the same signing certificate. Keep the old transcript. Do not mix sessions. Use the owning app for cleanup. Only one session should be active.
+ 
+-**Save the Alpha 4 log and use Alpha 4 cleanup while idle. Start a fresh Alpha 5 session only if there was no hang or instability. Run Device info, Test buffers and Run offscreen draw individually, stopping on any failure. Export the log before worker testing.** Use renderD128. Keep the app in the foreground and inspect x540-logs.txt for personal details before sharing it. Check model, Android build, kernel, query results, ACCEL_WORKING, firmware versions, alignments, eligibility and END info. A read-only probe can finish and still block progression. Exit 65 means the runner lacks evidence or rejected eligibility. Never relax a predicate merely to continue.
++**Save the Alpha 5 log and use Alpha 5 cleanup while idle. Start a fresh Alpha 6 session only if there was no hang or instability. Run Device info, Test buffers and Run offscreen draw individually, stopping on any failure. Export the log before worker testing.** Use renderD128. Keep the app in the foreground and inspect x540-logs.txt for personal details before sharing it. Check model, Android build, kernel, query results, ACCEL_WORKING, firmware versions, alignments, eligibility and END info. A read-only probe can finish and still block progression. Exit 65 means the runner lacks evidence or rejected eligibility. Never relax a predicate merely to continue.
+ 
+ Review each result before authorizing another stage in the same boot.
+ 
+ 1. Device info uses a read-only descriptor and no libdrm device initialization or submissions.
+ 2. Test buffers performs the **first real GPU submission** after syncobj, VA, WC flags and PRIME alias checks. A single GFX copy must complete within the fence timeout with exact data and unchanged guards.
+-3. Run offscreen draw checks a texture upload, opaque blue graphics blitter clear, then the original shader pattern using direct linear reads. Each phase has a separate fence and 4,096 pixel checks. Export the log here and stop.
++3. Run offscreen draw checks a texture upload, opaque blue graphics blitter clear, then the original shader pattern using direct linear reads. Each phase has a separate fence and 4,096 pixel checks. Export the log here.
+ 4. Test worker upload checks a mapped uniform buffer filled by a worker and a new pixel pattern. A pass cannot establish arbitrary threaded correctness.
+-5. Test X11 needs a separate trusted local DRI3/Present server on the same GPU with authentication and an unobscured window. Skip stock OneLinux Xvfb.
++5. Test private Xvfb checks the worker image through a private CPU copy and OneLinux X4FB. Look for red and green stripes above magenta and cyan. Export logs and stop here.
++6. Optional external GLX needs a separate trusted local DRI3/Present server on the same GPU with authentication and an unobscured window. Skip stock OneLinux Xvfb.
+ 
+ On error, timeout, visual corruption or instability stop immediately. Never retry a hung test. Save the transcript and reboot after a GPU hang before other GPU work. Recover logs requests temporary root without running another test. Export log writes the transcript. Remove test environment only while idle after saving logs, before uninstalling. Do not change SELinux, flash firmware or replace vendor libraries.
+ 
+ ## Build from the RadeonSI-x540-Linux checkout
+ 
+-The source overlay ZIP supplements commit 1606d25e98e649669110a12d364d1285df57f57b. The development branch includes the baseline. Use Debian 13 amd64, GCC/G++, pkg-config, dpkg-deb, Python 3.12 with pip, patch, curl, GNU tar, xz, unzip, zip, OpenSSL, Java 21 JDK, Android SDK platform 35 and build-tools 35.0.0. Verify SDK.sha256 against the official archives. ANDROID_HOME may point at the SDK or a directory containing extracted android-15 and android-35. Use a new directory without spaces and at least 5 GiB free.
++The source overlay ZIP supplements commit 1b5c621ede9f8ae55f6fc7b13bb0909aabbabfae. The development branch includes the baseline. Use Debian 13 amd64, GCC/G++, pkg-config, dpkg-deb, Python 3.12 with pip, patch, curl, GNU tar, xz, unzip, zip, OpenSSL, Java 21 JDK, Android SDK platform 35 and build-tools 35.0.0. Verify SDK.sha256 against the official archives. ANDROID_HOME may point at the SDK or a directory containing extracted android-15 and android-35. Use a new directory without spaces and at least 5 GiB free.
+ 
+-    git clone --branch x540-lab-alpha5 https://github.com/Floppa-is-cool/RadeonSI-x540-Linux.git
++    git clone --branch x540-lab-alpha6 https://github.com/Floppa-is-cool/RadeonSI-x540-Linux.git
+     cd RadeonSI-x540-Linux
+     B=$(mktemp -d)
+     bash exp1.4/prepare "$B"
+@@ -28,7 +29,8 @@ The source overlay ZIP supplements commit 1606d25e98e649669110a12d364d1285df57f5
+     bash exp1.2/tests/replay "$B"
+     bash exp1.2/package-lab "$B"
+     bash exp1.3/controls "$B"
++    bash bridge/control "$B"
+ 
+ The build assembles the preserved four patches plus 0005, 0006 and 0007, replaces the probes, runs ABI, profile and loader checks, then creates the validation ZIP and APK. Build-noble uses the pinned package lists and Python tools. The ABI reference texts were generated from the pinned SGPU, libdrm and Mesa headers. The SGPU device struct is shorter, so compare offsets of used fields. Host-control needs Xvfb Unix socket access. The APK builder reuses the hash-checked Ubuntu archive from Alpha 2. LAB_KEYSTORE and LAB_PASSWORD may specify your private lab key with alias lab. By default it creates a private local key under ignored build/. Do not commit credentials. Different keys, paths, build IDs and timestamps can change digests.
+ 
+-Outputs are $B/x540-arm64.tar.xz, $B/X540-validation-alpha.zip and X540-Lab/build/X540-Lab-alpha5.apk. See ../exp1.4/README.md for the hardware review and ../fallback for the independent deferred control. See SOURCES.md for inherited licensing information.
++Outputs are $B/x540-arm64.tar.xz, $B/X540-validation-alpha.zip and X540-Lab/build/X540-Lab-alpha6.apk. See ../exp1.4/README.md for the hardware review and ../fallback for the independent deferred control. See SOURCES.md for inherited licensing information.
+diff --git a/X540-Lab/build-apk b/X540-Lab/build-apk
+index f2203a7..3d05e8f 100755
+--- a/X540-Lab/build-apk
++++ b/X540-Lab/build-apk
+@@ -14,7 +14,7 @@ work=$(mktemp -d build/compile.XXXXXXXX)
+ mkdir -p "$work"/{classes,gen,dex}
+ python3 inputs.py "${1:-inputs/ubuntu-base-24.04.5-base-arm64.tar.gz}" "${2:-inputs/X540-validation-alpha.zip}"
+ "$tools/aapt2" compile --dir res -o "$work/res.zip"
+-"$tools/aapt2" link --rename-manifest-package org.onelinux.x540lab.alpha5 -I "$platform" --manifest AndroidManifest.xml --java "$work/gen" -A build/assets -0 tar -o "$work/app.apk" "$work/res.zip"
++"$tools/aapt2" link --rename-manifest-package org.onelinux.x540lab.alpha6 -I "$platform" --manifest AndroidManifest.xml --java "$work/gen" -A build/assets -0 tar -o "$work/app.apk" "$work/res.zip"
+ java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform:$tools/core-lambda-stubs.jar" -d "$work/classes" java/*.java "$work"/gen/org/onelinux/x540lab/R.java
+ "$tools/d8" --release --min-api 29 --lib "$platform" --output "$work/dex" "$work"/classes/org/onelinux/x540lab/*.class
+ zip -qj "$work/app.apk" "$work/dex/classes.dex"
+@@ -26,7 +26,7 @@ if [ ! -f "$keystore" ];then
+  keytool -genkeypair -keystore "$keystore" -storepass:env LAB_PASSWORD -alias lab -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=X540 Lab private alpha'
+ fi
+ if [ -z "${LAB_PASSWORD:-}" ];then export LAB_PASSWORD=$(cat build/local.password);fi
+-apk=build/X540-Lab-alpha5.apk
++apk=build/X540-Lab-alpha6.apk
+ "$tools/apksigner" sign --ks "$keystore" --ks-pass env:LAB_PASSWORD --v4-signing-enabled false --out "$apk" "$work/aligned.apk"
+ "$tools/apksigner" verify --verbose --print-certs "$apk"
+ "$tools/zipalign" -c -p 4 "$apk"
+diff --git a/X540-Lab/inputs.py b/X540-Lab/inputs.py
+index 2db0309..9f2a888 100644
+--- a/X540-Lab/inputs.py
++++ b/X540-Lab/inputs.py
+@@ -13,9 +13,10 @@ assert vals['BASE']=='a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f0
+ assert vals['PAYLOAD']==os.environ['LAB_PAYLOAD']
+ with tarfile.open(fileobj=io.BytesIO(payload),mode='r:gz') as kit:
+     vals['HELPER']=sha(kit.extractfile('mount-private').read())
++    vals['BRIDGE']=sha(kit.extractfile('bridge/SHA256SUMS').read())
+     vals['INSIDE']=sha(kit.extractfile('android.sh').read())
+     vals['MANIFEST']=sha(kit.extractfile('x540/SHA256SUMS').read())
+-assert vals['INSIDE']=='8abeccfd5763672c432a7c091c4a35f59b9048adecc1ac54e7f13b7aee554c76'
++assert vals['INSIDE']=='5a2949ff1f2afd6bfd2ef23de793489c92c13bb0e2c53176826d176ecf54470f'
+ assert vals['MANIFEST']==os.environ['LAB_MANIFEST']
+ with tarfile.open(dest/'bundle.tar','w',format=tarfile.USTAR_FORMAT) as tar:
+     for name,data in [('base.gz',base),('payload.gz',payload)]:
+diff --git a/X540-Lab/java/LabProtocol.java b/X540-Lab/java/LabProtocol.java
+index 9ff3f35..1716c65 100644
+--- a/X540-Lab/java/LabProtocol.java
++++ b/X540-Lab/java/LabProtocol.java
+@@ -4,7 +4,7 @@ package org.onelinux.x540lab;
+ import java.util.Arrays;
+ 
+ final class LabProtocol {
+-    static final String[] STAGES = {"info", "buffers", "offscreen", "threads", "x11"};
++    static final String[] STAGES = {"info", "buffers", "offscreen", "threads", "bridge", "x11"};
+     static boolean supported(String model) {
+         return "SM-X520".equals(model) || model.matches("SM-A566[A-Za-z0-9]*");
+     }
+@@ -23,13 +23,24 @@ final class LabProtocol {
+     static final class Result {
+         final String stage;
+         boolean end, checked;
++        int[] preview;
+         Result(String s) {stage=s;}
+         void line(String s) {
++            if(stage.equals("bridge") && s.startsWith("FRAME ") && s.length()==2566){
++                int[] colors={0xffff0000,0xff00ff00,0xffff00ff,0xff00ffff};
++                int[] data=new int[2560];
++                for(int i=0;i<data.length;i++){
++                    int k="RGMC".indexOf(s.charAt(i+6));
++                    if(k<0)return;
++                    data[i]=colors[k];
++                }
++                preview=data;
++            }
+             if (s.equals("END "+stage+" exit=0")) end=true;
+             if (s.equals("CHECKED "+stage) && end) checked=true;
+             if (stage.equals("cleanup") && (s.equals("CLEAN done") || s.equals("CLEAN absent"))) checked=true;
+             if (stage.equals("logs") && s.equals("LOGS end")) checked=true;
+         }
+-        boolean ok(int code) {return code == 0 && checked;}
++        boolean ok(int code) {return code == 0 && checked && (!stage.equals("bridge") || preview!=null);}
+     }
+ }
+diff --git a/X540-Lab/java/MainActivity.java b/X540-Lab/java/MainActivity.java
+index cdbd948..9bbea75 100644
+--- a/X540-Lab/java/MainActivity.java
++++ b/X540-Lab/java/MainActivity.java
+@@ -17,12 +17,13 @@ public final class MainActivity extends Activity {
+         MUTED=0xffadc0d3,FAINT=0xff849bb2,MINT=0xff64e2cb,DARK=0xff0e3639,GOLD=0xffffc786,
+         RED=0xffff9a96,FAIL=0xff44272e,BLUE=0xff93bff7;
+     private static final int MATCH=-1, WRAP=-2;
+-    private static final String[] TITLES={"Device info","Buffers & sync","Offscreen draw","Worker upload","X11 presentation"};
++    private static final String[] TITLES={"Device info","Buffers & sync","Offscreen draw","Worker upload","Private Xvfb","External GLX"};
+     private static final String[] DETAILS={"SGPU identity, memory and firmware","GTT USWC, PRIME and GPU copy",
+-        "Linear upload, graphics clear and GLSL draw","Mapped uniform buffer and pixel check","Optional • DRI3, GLX and window pixels"};
+-    private final TextView[] badges=new TextView[5],indices=new TextView[5];
++        "Linear upload, graphics clear and GLSL draw","Mapped uniform buffer and pixel check","OneLinux frame copy and still preview","Optional • DRI3, GLX and window pixels"};
++    private final TextView[] badges=new TextView[6],indices=new TextView[6];
+     private Session s;
+     private TextView status,count,console,device,logState;
++    private ImageView preview;
+     private Button run,logs,save,clean,settings,auth;
+     private ScrollView scroll;
+     private LinearLayout xOptions;
+@@ -91,7 +92,7 @@ public final class MainActivity extends Activity {
+         add(head,chip,dp(46),dp(46),0,0);
+         LinearLayout name=box(1);name.setPadding(dp(13),0,0,0);
+         put(name,text("X540 Lab",25,INK,true),0);put(name,text("RadeonSI  /  exp1.4",13,MUTED,false),0);
+-        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  05",GOLD,0xff392f26),WRAP,WRAP,0,0);
++        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  06",GOLD,0xff392f26),WRAP,WRAP,0,0);
+         put(main,head,0);
+         LinearLayout hw=box(0);
+         device=text("",14,INK,true);add(hw,device,0,WRAP,0,1);
+@@ -105,7 +106,7 @@ public final class MainActivity extends Activity {
+         }else{put(columns,left,0);put(columns,right,14);}
+         LinearLayout title=box(0);add(title,text("Hardware checks",19,INK,true),0,WRAP,0,1);
+         count=text("",13,MINT,true);add(title,count,WRAP,WRAP,0,0);put(left,title,0);
+-        for(int i=0;i<5;i++){
++        for(int i=0;i<6;i++){
+             View divider=new View(this);divider.setBackgroundColor(LINE);add(left,divider,MATCH,dp(1),13,0);
+             LinearLayout row=box(0);
+             indices[i]=tag("0"+(i+1),FAINT,LINE);pad(indices[i],0,0);
+@@ -117,6 +118,7 @@ public final class MainActivity extends Activity {
+         }
+         xOptions=box(1);auth=button("Choose Xauthority (optional)",v->pickAuth());
+         put(xOptions,auth,0);put(left,xOptions,14);
++        preview=new ImageView(this);add(left,preview,MATCH,dp(156),12,0);
+         status=text("",14,MUTED,false);status.setLineSpacing(dp(2),1);
+         put(left,status,17);
+         run=button("",v->confirm());run.setTextSize(16);run.setTypeface(Typeface.DEFAULT_BOLD);
+@@ -148,9 +150,9 @@ public final class MainActivity extends Activity {
+     private void render(){
+         int n=s.passed();boolean stopped=s.blocked()&&!s.busy;
+         if(s.exists())node=s.node();
+-        device.setText(Build.MODEL+"  •  Android "+Build.VERSION.RELEASE+"\nrenderD"+node+"    /    X11 :"+display);
+-        count.setText(n+" / 5 passed");
+-        for(int i=0;i<5;i++){
++        device.setText(Build.MODEL+"  •  Android "+Build.VERSION.RELEASE+"\nrenderD"+node+"    /    External GLX :"+display);
++        count.setText(n+" / 6 passed");
++        for(int i=0;i<6;i++){
+             boolean active=i==n && supported;
+             boolean working=s.busy&&LabProtocol.STAGES[i].equals(s.action);
+             int color=i<n?MINT:working?GOLD:active&&s.blocked()?RED:active?BLUE:FAINT;
+@@ -159,14 +161,16 @@ public final class MainActivity extends Activity {
+             indices[i].setBackground(shape(i<n?DARK:active&&stopped?FAIL:LINE,11));
+         }
+         status.setTextColor(stopped?RED:s.busy?GOLD:MUTED);
++        preview.setVisibility(s.preview==null?View.GONE:View.VISIBLE);
++        if(s.preview!=null)preview.setImageBitmap(Bitmap.createBitmap(s.preview,64,40,Bitmap.Config.ARGB_8888));
+         status.setText(!supported?"Only ARM64 SM-X520 and SM-A566 models are supported.":
+             s.busy?"Running "+s.action+"… Keep the app open.":s.status());
+-        boolean ready=supported&&!s.busy&&!stopped&&n<5;
++        boolean ready=supported&&!s.busy&&!stopped&&n<6;
+         run.setText(!supported?"Unsupported device":s.busy?"Working…":stopped?"Session stopped":
+-                n==5?"Checks complete":new String[]{"Run device info","Test buffers","Run offscreen draw","Test worker upload","Test X11 on :"+display}[n]);
++                n==6?"Checks complete":new String[]{"Run device info","Test buffers","Run offscreen draw","Test worker upload","Test private Xvfb","Optional GLX on :"+display}[n]);
+         run.setTextColor(ready?BG:MUTED);run.setBackground(shape(ready?MINT:LINE,14));
+         enable(run,ready);enable(settings,!s.busy);
+-        xOptions.setVisibility(n==4&&ready?View.VISIBLE:View.GONE);
++        xOptions.setVisibility(n==5&&ready?View.VISIBLE:View.GONE);
+         auth.setText(s.cookie==null?"Choose Xauthority (optional)":"Clear selected Xauthority");
+         enable(save,s.hasLog());enable(logs,s.exists()&&!s.busy);enable(clean,s.exists()&&!s.busy);
+         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+@@ -199,13 +203,14 @@ public final class MainActivity extends Activity {
+             }).show();
+     }
+     private void confirm(){
+-        int i=s.passed(); if(i>=5 || s.busy || s.blocked() || !supported)return;
++        int i=s.passed(); if(i>=6 || s.busy || s.blocked() || !supported)return;
+         if(i==0 && getFilesDir().getUsableSpace()<500L*1024*1024){note("Free at least 500 MiB before starting.");return;}
+         String[] messages={
+             "Allow temporary root to unpack a private Ubuntu environment under /data/local/tmp and query renderD"+node+". This stage does not draw. Save work before starting.",
+             "First GPU submission. Copy four bytes on the graphics ring and check the fence and memory. Android may freeze or reboot. Save work and review the info log first.",
+             "This build uses a graphics blitter for the clear. Each step checks a separate fence and 4,096 pixels. Experimental commands could freeze or reboot Android. Save all work. Continue only after a clean buffer test.",
+             "A worker writes a mapped buffer before a second shader draw. Stop at any corruption or instability.",
++            "Copy the verified worker image through a temporary private Xvfb and the OneLinux frame converter. This CPU copy tests one frame. No external X server is needed.",
+             "Requires your own trusted, authenticated local X server on :"+display+" with DRI3 and Present. The stock Xvfb desktop is unsuitable. Leave the test window unobscured. A GPU fault may freeze Android."};
+         new AlertDialog.Builder(this).setTitle(TITLES[i]).setMessage(messages[i]+"\n\nOnly this check will run.")
+             .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->start(LabProtocol.STAGES[i])).show();
+@@ -239,7 +244,7 @@ public final class MainActivity extends Activity {
+                     while(total<b.length&&(n=in.read(b,total,b.length-total))>0)total+=n;
+                     if(total==0||total==b.length)throw new IOException();
+                     byte[] cookie=Arrays.copyOf(b,total);Arrays.fill(b,(byte)0);
+-                    runOnUiThread(()->{if(!s.busy&&s.passed()==4){s.cookie=cookie;if(s.listener!=null)s.listener.run();}});
++                    runOnUiThread(()->{if(!s.busy&&s.passed()==5){s.cookie=cookie;if(s.listener!=null)s.listener.run();}});
+                 }catch(Exception e){runOnUiThread(()->note("Select a readable Xauthority file, up to 64 KiB."));}
+             },"read-cookie").start();
+         }
+diff --git a/X540-Lab/java/Session.java b/X540-Lab/java/Session.java
+index 1098b95..58ba58b 100644
+--- a/X540-Lab/java/Session.java
++++ b/X540-Lab/java/Session.java
+@@ -47,6 +47,7 @@ final class Session {
+     String id(){return prefs.getString("id","");}
+     boolean exists(){return !id().isEmpty();}
+     int node(){return prefs.getInt("node",128);}
++    int[] preview;
+     int passed(){return prefs.getInt("passed",0);}
+     boolean blocked(){return prefs.getBoolean("stop",false);}
+     boolean hasLog(){return log.length()>0;}
+@@ -105,7 +106,7 @@ final class Session {
+             LabProtocol.Result result=new LabProtocol.Result(name);
+             int code=-1;
+             try{
+-                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 5 =====");
++                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 6 =====");
+                 write(Build.MODEL+"  "+Build.DISPLAY+"  renderD"+chosen);
+                 if(name.equals("x11"))write("Local display :"+display);
+                 write("Requesting temporary root");
+@@ -121,6 +122,8 @@ final class Session {
+             ui.post(()->{
+                 boolean ok=result.ok(rc);
+                 SharedPreferences.Editor edit=prefs.edit();
++                if(ok && name.equals("bridge"))preview=result.preview;
++                if(ok && name.equals("cleanup"))preview=null;
+                 if(!aux && ok){
+                     edit.putInt("passed",passed()+1).putBoolean("stop",false);
+                 }
+@@ -133,7 +136,8 @@ final class Session {
+                 else if(name.equals("info"))message="Device info passed. Review the log before continuing.";
+                 else if(name.equals("buffers"))message="Buffers passed. GPU drawing is still untested.";
+                 else if(name.equals("offscreen"))message="Upload, clear and draw passed. Review before worker testing.";
+-                else if(name.equals("threads"))message="Worker upload passed. X11 is optional.";
++                else if(name.equals("threads"))message="Worker upload passed. Test the private display next.";
++                else if(name.equals("bridge"))message="Frame verified. Look for red and green above magenta and cyan. Save logs here. Skip external GLX unless configured.";
+                 else message="GLX swap and X11 window pixels passed.";
+                 if(!edit.putString("status",message).commit()){
+                     prefs.edit().putBoolean("stop",true).putString("status","Cannot save results. Stop testing.").apply();
+@@ -150,7 +154,7 @@ final class Session {
+             Future<Void> reader=pipes.submit(()->{
+                 try(BufferedReader in=new BufferedReader(new InputStreamReader(process.getInputStream(),StandardCharsets.UTF_8))){
+                     for(String line;(line=in.readLine())!=null;){
+-                        write(line);
++                        if(!line.startsWith("FRAME "))write(line);
+                         result.line(line);
+                     }
+                 }
+diff --git a/X540-Lab/root.sh b/X540-Lab/root.sh
+index 4890962..a91ecad 100644
+--- a/X540-Lab/root.sh
++++ b/X540-Lab/root.sh
+@@ -8,7 +8,7 @@ fail() { echo "STOP $2" >&2; exit "$1"; }
+ [ "$(id -u)" = 0 ] || fail 77 'Temporary root denied'
+ case "$sid" in ''|*[!0-9a-f]*) exit 2;; esac
+ [ "${#sid}" -eq 32 ] || exit 2
+-case "$stage" in info|buffers|offscreen|threads|x11|logs|cleanup) ;; *) exit 2;; esac
++case "$stage" in info|buffers|offscreen|threads|bridge|x11|logs|cleanup) ;; *) exit 2;; esac
+ dir=/data/local/tmp/x540-app-$sid
+ node=/dev/dri/renderD$number
+ r=$dir/root
+@@ -90,10 +90,11 @@ if [ "$stage" = info ]; then
+  echo '@BASE@  base.gz' | sha256sum -c -
+  echo '@PAYLOAD@  payload.gz' | sha256sum -c -
+  echo 'Extracting private ARM64 filesystem'
+- mkdir root
+- tar -xzf base.gz -C root
++ mkdir -m 755 root
++ (umask 022; tar -xzf base.gz -C root)
+  mkdir -p "$t"
+  tar -xzf payload.gz -C "$t"
++ echo alpha6 > "$t/.disposable-bridge"
+  rm -f base.gz payload.gz
+  mkdir -p "$t/logs"
+  {
+@@ -115,6 +116,7 @@ fi
+ echo '@INSIDE@  root/opt/x540-test/android.sh' | sha256sum -c -
+ echo '@HELPER@  root/opt/x540-test/mount-private' | sha256sum -c -
+ echo '@MANIFEST@  root/opt/x540-test/x540/SHA256SUMS' | sha256sum -c -
++echo '@BRIDGE@  root/opt/x540-test/bridge/SHA256SUMS' | sha256sum -c -
+ auth=''
+ socket=''
+ if [ "$stage" = x11 ]; then
+diff --git a/X540-Lab/tests/ProtocolTest.java b/X540-Lab/tests/ProtocolTest.java
+index e848595..15e65eb 100644
+--- a/X540-Lab/tests/ProtocolTest.java
++++ b/X540-Lab/tests/ProtocolTest.java
+@@ -11,18 +11,19 @@ public final class ProtocolTest {
+     public static void main(String[] args)throws Exception{
+         String script=Files.readString(Path.of("build/assets/root.sh"));
+         String sid="0123456789abcdef0123456789abcdef";
+-        String[] commands={"info","buffers","offscreen","threads","x11","logs","cleanup"};
++        String[] commands={"info","buffers","offscreen","threads","bridge","x11","logs","cleanup"};
+         for(String c:commands){
+-            for(int i=0;i<=5;i++)for(boolean stop:new boolean[]{false,true})for(boolean session:new boolean[]{false,true}){
++            for(int i=0;i<=6;i++)for(boolean stop:new boolean[]{false,true})for(boolean session:new boolean[]{false,true}){
+                 boolean allowed=LabProtocol.allowed(c,i,stop,session);
+                 if(c.equals("logs")||c.equals("cleanup")) check(allowed==session);
+-                else check(allowed==(!stop&&i<5&&commands[i].equals(c)&&session==(i>0)));
++                else check(allowed==(!stop&&i<6&&commands[i].equals(c)&&session==(i>0)));
+             }
+             Files.writeString(Path.of("build/test/"+c),LabProtocol.command(script,c,sid,128,0,c.equals("x11")));
+             if(c.equals("logs")||c.equals("cleanup"))continue;
+             LabProtocol.Result r=new LabProtocol.Result(c);
+             check(!r.ok(0));r.line("CHECKED "+c);check(!r.ok(0));
+             r.line("END "+c+" exit=0");check(!r.ok(0));r.line("CHECKED "+c);
++            if(c.equals("bridge")){check(!r.ok(0));r.line("FRAME X");check(!r.ok(0));r.line("FRAME "+"R".repeat(2560));}
+             check(r.ok(0));check(!r.ok(124));check(!r.ok(1));
+         }
+         check(LabProtocol.supported("SM-X520")&&LabProtocol.supported("SM-A566E")&&!LabProtocol.supported("SM-X526"));
+diff --git a/X540-Lab/tests/simulate.py b/X540-Lab/tests/simulate.py
+index ce3f7b1..9a7b8e9 100644
+--- a/X540-Lab/tests/simulate.py
++++ b/X540-Lab/tests/simulate.py
+@@ -4,7 +4,7 @@ import os,subprocess,tempfile,hashlib,tarfile,io,zipfile,shlex
+ from pathlib import Path
+ assert os.geteuid()!=0,'Run host tests without root'
+ build=Path('build')
+-apk=zipfile.ZipFile(build/'X540-Lab-alpha5.apk')
++apk=zipfile.ZipFile(build/'X540-Lab-alpha6.apk')
+ bundle=apk.read('assets/bundle.tar')
+ shell=apk.read('assets/root.sh').decode()
+ assert shell==(build/'assets/root.sh').read_text() and '@BUNDLE@' not in shell
+@@ -67,12 +67,13 @@ with tempfile.TemporaryDirectory() as work:
+     assert 'CHECKED buffers' in simulate('buffers',0)
+     assert 'CHECKED offscreen' in simulate('offscreen',0)
+     assert 'CHECKED threads' in simulate('threads',0)
++    assert 'CHECKED bridge' in simulate('bridge',0)
+     assert 'CHECKED x11' in simulate('x11',0,b'private-test-cookie')
+     output=simulate('logs',0)
+     assert 'private-test-cookie' not in output and not (tree/'cookie').exists()
+     assert 'results.tsv' in output and 'android.txt' in output and 'LOGS end' in output
+     assert (kit/'logs/display').read_text()==':0\n'
+-    print('PASS verified extraction, namespace preconditions, all five simulated stages, log recovery and cookie removal')
++    print('PASS verified extraction, namespace preconditions, all six simulated stages, log recovery and cookie removal')
+     (tree/'.active').mkdir()
+     assert 'Busy' in simulate('cleanup',75)
+     boot.write_text('new-boot')
+diff --git a/X540-Lab/tests/stub.py b/X540-Lab/tests/stub.py
+index 540bab9..c10c1b0 100644
+--- a/X540-Lab/tests/stub.py
++++ b/X540-Lab/tests/stub.py
+@@ -27,6 +27,10 @@ val=val.replace('"$base/probe"','"$base/stub-probe"')
+ (kit/'mock').write_text(val)
+ probe=kit/'stub-probe'
+ probe.write_text("""#!/bin/sh
++echo "PASS captured worker RGBA"
++echo "PASS XGetImage 3317760 pixels"
++echo "PASS X4FB 3317760 pixels"
++if [ "$1" = bridge ]; then printf "FRAME %02560d\\n" 0 | tr 0 R; fi
+ echo 'INFO queries complete'
+ echo 'ELIGIBILITY failures=0'
+ echo 'PASS GFX COPY_DATA fence and guarded readback'
+diff --git a/X540-Lab/validation/make-payload b/X540-Lab/validation/make-payload
+index ccb181e..22fe82d 100755
+--- a/X540-Lab/validation/make-payload
++++ b/X540-Lab/validation/make-payload
+@@ -9,8 +9,9 @@ B=$(realpath "${1:?pass the build directory}")
+  aarch64-linux-gnu-gcc-14 --sysroot="$B/sys" -Wall -Wextra -Werror -O2 "$D/../mount-private.c" -o "$D/mount-private"
+  aarch64-linux-gnu-gcc-14 --sysroot="$B/sys" -Wall -Wextra -Werror -O2 "$D/../provider.c" -o "$D/provider" -lxcb-dri3 -lxcb-present -lxcb
+ )
++bash "$D/../../../bridge/build" "$B"
+ root=$(realpath "${2:-$B/pkg/opt}")
+ cd "$D"
+-tar --sort=name --mtime=@0 --owner=0 --group=0 --mode=u+rwX,go+rX,go-w -czf payload.tar.gz -C "$root" x540 -C "$D" validate android.sh probe provider mount-private
++tar --sort=name --mtime=@0 --owner=0 --group=0 --mode=u+rwX,go+rX,go-w -czf payload.tar.gz -C "$root" x540 -C "$D" validate android.sh probe provider mount-private -C "$B" bridge
+ sha256sum android.sh payload.tar.gz >checksums.txt
+ echo 'a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2  ubuntu-base-24.04.5-base-arm64.tar.gz' >>checksums.txt
+diff --git a/X540-Lab/validation/test-runner.py b/X540-Lab/validation/test-runner.py
+index 2e90275..04bc5ac 100644
+--- a/X540-Lab/validation/test-runner.py
++++ b/X540-Lab/validation/test-runner.py
+@@ -2,12 +2,16 @@
+ from pathlib import Path
+ import tempfile, hashlib, subprocess, os
+ runner=Path(__file__).with_name('testkit').joinpath('validate').read_text()
+-stages=['info','buffers','offscreen','threads','x11']
++stages=['info','buffers','offscreen','threads','bridge','x11']
+ fixture="""#!/bin/sh
+ echo "$1" >>calls
+ if [ "$1" = "$bad" ]; then
+  case "$kind" in hang) sleep 5;; falsepass) echo llvmpipe; exit 0;; *) exit 42;; esac
+ fi
++echo "PASS captured worker RGBA"
++echo "PASS XGetImage 3317760 pixels"
++echo "PASS X4FB 3317760 pixels"
++if [ "$1" = bridge ]; then printf "FRAME %02560d\\n" 0 | tr 0 R; fi
+ echo 'INFO queries complete'
+ echo 'ELIGIBILITY failures=0'
+ echo 'PASS GFX COPY_DATA fence and guarded readback'
+@@ -42,7 +46,7 @@ def run(p,mode,rc,expected,bad='',kind='',display=':0'):
+  r=subprocess.run(['/bin/sh','validate',mode],cwd=p,env=dict(HOME=str(p),X540_MODEL='SM-X520',DISPLAY=display,bad=bad,kind=kind),capture_output=True,timeout=8)
+  assert r.returncode==rc,(r.returncode,r.stdout,r.stderr)
+  assert ((p/'calls').read_text().split() if (p/'calls').exists() else [])==expected
+-for bad,kind,rc in [(s,'exit',42) for s in stages]+[('offscreen','hang',124),('offscreen','falsepass',65),('info','falsepass',65),('buffers','falsepass',65),('threads','falsepass',65)]:
++for bad,kind,rc in [(s,'exit',42) for s in stages]+[('offscreen','hang',124),('offscreen','falsepass',65),('info','falsepass',65),('buffers','falsepass',65),('threads','falsepass',65),('bridge','falsepass',65)]:
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d); prepare(p)
+   calls=stages[:stages.index(bad)+1]
+@@ -59,8 +63,8 @@ with tempfile.TemporaryDirectory() as d:
+  print('PASS individual stages, ordering and repeat suppression')
+ with tempfile.TemporaryDirectory() as d:
+  p=Path(d); prepare(p)
+- for i,s in enumerate(stages[:4]):run(p,s,0,stages[:i+1])
+- run(p,'x11',78,stages[:4],display='')
++ for i,s in enumerate(stages[:5]):run(p,s,0,stages[:i+1])
++ run(p,'x11',78,stages[:5],display='')
+  run(p,'x11',0,stages)
+  print('PASS missing DISPLAY stops before X11 and preserves completed prerequisites')
+ with tempfile.TemporaryDirectory() as d:
+diff --git a/X540-Lab/validation/testkit/README.md b/X540-Lab/validation/testkit/README.md
+index 115b342..69305a0 100644
+--- a/X540-Lab/validation/testkit/README.md
++++ b/X540-Lab/validation/testkit/README.md
+@@ -37,7 +37,7 @@ python3 tablet.py offscreen
+ 
+ Info reads the UAPI. Buffers creates a kernel context, exercises binary sync objects, both VA request forms and PRIME sharing. Offscreen checks an uploaded pattern and blue graphics clear with direct linear reads before the shader test. It creates a desktop OpenGL context through GBM and EGL, compiles shaders, waits on a GL fence and checks 4,096 pixels. The stage script checks the expected renderer and result lines as well as the process exit code. The underlying probes repeat read-only identification as a precaution. No completed stage is automatically rerun.
+ 
+-After a clean offscreen result run `python3 tablet.py threads` separately. A worker writes a mapped uniform buffer before the draw thread checks a second pattern. Only after a clean worker result, start an existing local X server with direct GLX, DRI3 and Present. No X server is installed by this kit. Use its actual display number. For example, with an abstract X socket on display 0 run
++After a clean offscreen result run `python3 tablet.py threads` separately. A worker writes a mapped uniform buffer before the draw thread checks a second pattern. After a clean worker result run `python3 tablet.py bridge`. The disposable lab starts an authenticated Xvfb, copies the captured image and verifies XGetImage and the native18 X4FB file. Save logs and stop here.\n\nOptional external GLX requires your own trusted local server with DRI3 and Present. Use its actual display number. For example, with an abstract X socket on display 0 run
+ 
+ ```sh
+ python3 tablet.py x11 --display :0
+@@ -65,4 +65,4 @@ Cleanup checks the session marker and refuses active mounts. No flashing, boot c
+ 
+ ## Existing disposable Linux chroot
+ 
+-Instead of the ADB helper, use GNU tar to extract payload.tar.gz into an empty directory inside an existing ARM64 Ubuntu 24.04 chroot with proc, sys, readable /sys/fs/selinux/enforce returning 1, and the already accessible render node. The SELinux filesystem is a separate mount under sys. Export X540_MODEL=SM-X520 after verifying the Android property, or use the exact SM-A566 model on an A56. Preserve the file modes and use a private, executable directory. Run `./validate info`, then `./validate buffers`, then `./validate offscreen`, then `./validate threads`, and optionally `DISPLAY=:0 ./validate x11`. Keep the working directory and logs/ together. The manual runner checks SELinux and the kernel profile, and relies on your explicit model declaration. Keep the desktop user and the root validation environment separate. Never import root logs into a desktop user’s lab trial.
++Instead of the ADB helper, use GNU tar to extract payload.tar.gz into an empty directory inside an existing ARM64 Ubuntu 24.04 chroot with proc, sys, readable /sys/fs/selinux/enforce returning 1, and the already accessible render node. The SELinux filesystem is a separate mount under sys. Export X540_MODEL=SM-X520 after verifying the Android property, or use the exact SM-A566 model on an A56. Preserve the file modes and use a private, executable directory. Run `./validate info`, then `./validate buffers`, then `./validate offscreen`, then `./validate threads` and stop. The bridge and subsequent GLX stage require the disposable lab created by the APK or tablet.py. Keep the working directory and logs/ together. The manual runner checks SELinux and the kernel profile, and relies on your explicit model declaration. Keep the desktop user and the root validation environment separate. Never import root logs into a desktop user’s lab trial.
+diff --git a/X540-Lab/validation/testkit/android.sh b/X540-Lab/validation/testkit/android.sh
+index 6617ea5..16d0773 100644
+--- a/X540-Lab/validation/testkit/android.sh
++++ b/X540-Lab/validation/testkit/android.sh
+@@ -15,16 +15,17 @@ t=$r/opt/x540-test
+ if [ "$action" = setup ]; then
+  mkdir -m 700 "$dir"
+  echo x540-disposable > "$dir/.owned"
+- mkdir "$r"
++ mkdir -m 755 "$r"
+  for item in base payload; do
+   cp "$dir-$item.gz" "$dir/$item.gz"
+  done
+  cd "$dir"
+  echo "$basehash  base.gz" | sha256sum -c -
+  echo "$payloadhash  payload.gz" | sha256sum -c -
+- tar -xzf base.gz -C root
++ (umask 022; tar -xzf base.gz -C root)
+  mkdir -p "$t"
+  tar -xzf payload.gz -C "$t"
++ echo alpha6 > "$t/.disposable-bridge"
+  mkdir -p "$t/logs"
+  {
+   uname -srm
+diff --git a/X540-Lab/validation/testkit/probe b/X540-Lab/validation/testkit/probe
+index fa4f3ba..3cff5f2 100755
+--- a/X540-Lab/validation/testkit/probe
++++ b/X540-Lab/validation/testkit/probe
+@@ -7,13 +7,15 @@ export LD_LIBRARY_PATH="$base/lib" LIBGL_DRIVERS_PATH="$base/lib/dri" GBM_BACKEN
+ export GBM_BACKEND=dri MESA_LOADER_DRIVER_OVERRIDE=radeonsi X540_EXPERIMENTAL=1 MESA_SHADER_CACHE_DISABLE=true
+ export mesa_glthread=false GALLIUM_THREAD=0
+ export EGL_LOG_LEVEL=debug LIBGL_DEBUG=verbose
++(cd bridge && sha256sum --quiet -c SHA256SUMS)
+ case "$1" in
++ bridge) exec ./bridge/run;;
+  info|buffers) exec "$base/bin/device" "$1" "$X540_NODE";;
+  x11) ./provider "$X540_NODE";;
+  offscreen|threads) export AMD_DEBUG=notiling;;
+  *) exit 2;;
+ esac
+ "$base/bin/device" eligible "$X540_NODE"
+-if [ "$1" = threads ]; then exec "$base/bin/render" "$X540_NODE" threads; fi
++if [ "$1" = threads ]; then exec ./bridge/capture "$X540_NODE" threads; fi
+ if [ "$1" = x11 ]; then exec "$base/bin/render" x11; fi
+ exec "$base/bin/render" "$X540_NODE"
+diff --git a/X540-Lab/validation/testkit/tablet.py b/X540-Lab/validation/testkit/tablet.py
+index b30d9f3..0e50c75 100644
+--- a/X540-Lab/validation/testkit/tablet.py
++++ b/X540-Lab/validation/testkit/tablet.py
+@@ -44,14 +44,14 @@ def remote(action,session,args):
+ 
+ def main():
+     parser=argparse.ArgumentParser(description=__doc__)
+-    parser.add_argument('command', choices=['info','buffers','offscreen','threads','x11','logs','cleanup'])
++    parser.add_argument('command', choices=['info','buffers','offscreen','threads','bridge','x11','logs','cleanup'])
+     parser.add_argument('--node',type=int,default=128,choices=range(128,192),metavar='N')
+     parser.add_argument('--display',default='')
+     parser.add_argument('--socket',default='')
+     parser.add_argument('--auth',default='')
+     a=parser.parse_args()
+     if a.command == 'x11' and not re.fullmatch(r':[0-9]{1,3}',a.display):
+-        parser.error('Supply --display :0 or another local display. Run the first three stages individually.')
++        parser.error('Supply --display :0 or another local display. Run the first five stages individually.')
+     for path in (a.auth,a.socket):
+         if path and (not re.fullmatch('/[a-zA-Z0-9_./+-]+',path) or '..' in path.split('/')):
+             parser.error('Use an absolute Android socket or authority path')
+diff --git a/X540-Lab/validation/testkit/validate b/X540-Lab/validation/testkit/validate
+index 68bcf5e..c2c6728 100755
+--- a/X540-Lab/validation/testkit/validate
++++ b/X540-Lab/validation/testkit/validate
+@@ -8,7 +8,7 @@ base=$(pwd -P)
+ export PATH=/usr/bin:/bin LC_ALL=C
+ unset LD_LIBRARY_PATH LD_PRELOAD
+ mode=${1:-info}
+-case "$mode" in info|buffers|offscreen|threads|x11) ;; *) echo 'Usage: ./validate info|buffers|offscreen|threads|x11' >&2; exit 2;; esac
++case "$mode" in info|buffers|offscreen|threads|bridge|x11) ;; *) echo 'Usage: ./validate info|buffers|offscreen|threads|bridge|x11' >&2; exit 2;; esac
+ mkdir -p logs
+ exec 8>logs/.lock
+ flock -n 8 || { echo "A test is already running. No retry." >&2; exit 75; }
+@@ -41,7 +41,7 @@ else
+   readlink -f "/sys/class/drm/${node##*/}/device/driver" || :
+  } > logs/environment.txt 2>&1
+ fi
+-for stage in info buffers offscreen threads x11; do
++for stage in info buffers offscreen threads bridge x11; do
+  if [ -e "logs/$stage.start" ]; then
+   [ -f "logs/$stage.exit" ] || die "Interrupted $stage. No retry. Collect logs."
+   rc=$(cat "logs/$stage.exit")
+@@ -76,6 +76,9 @@ for stage in info buffers offscreen threads x11; do
+     grep -Fxq 'PASS GFX COPY_DATA fence and guarded readback' "$log" || rc=65
+     grep -Fq 'OK amdgpu_device_deinitialize(dev)' "$log" || rc=65
+     if [ "$stage" = buffers ]; then grep -Fq 'OK amdgpu_cs_ctx_free(ctx)' "$log" || rc=65; fi;;
++   bridge)
++    grep -Fxq "PASS XGetImage 3317760 pixels" "$log" && grep -Fxq "PASS X4FB 3317760 pixels" "$log" &&
++      grep -Eq "^FRAME [RGMC]{2560}$" "$log" || rc=65;;
+    offscreen|threads|x11)
+     grep -Fq 'GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49' "$log" &&
+     grep -Fq 'GLSL 330 compiled and linked' "$log" &&
+@@ -96,7 +99,7 @@ for stage in info buffers offscreen threads x11; do
+      [ "$(grep -c '^ARIEL map linear=1 staging=0 stride=.* box=64x64$' "$log" || :)" -ge 3 ] || rc=65
+      if grep -Eq '^ARIEL map (linear=0|linear=1 staging=1)' "$log"; then rc=65; fi
+     fi
+-    if [ "$stage" = threads ]; then grep -Fxq 'PASS worker UBO and two-axis readback' "$log" || rc=65; fi
++    if [ "$stage" = threads ]; then grep -Fxq "PASS captured worker RGBA" "$log" && grep -Fxq 'PASS worker UBO and two-axis readback' "$log" || rc=65; fi
+     if [ "$stage" = x11 ]; then grep -Fq "DRI3 provider matched $node " "$log" && grep -Fxq 'GLX swap and XGetImage verified' "$log" || rc=65; fi;;
+   esac
+  fi
+diff --git a/bridge/README.md b/bridge/README.md
+new file mode 100644
+index 0000000..de32c3d
+--- /dev/null
++++ b/bridge/README.md
+@@ -0,0 +1,30 @@
++# X540 Lab Alpha 6 handoff
++
++Begin with [the build and tablet guide](../X540-Lab/README.md). Driver baseline is RadeonSI-x540-Linux 1b5c621ede9f8ae55f6fc7b13bb0909aabbabfae (Alpha 5). OneLinux-FE native18-x540-alpha3 stays at 7b41f98d36e32f8eabdb88f87e74131d751bac2f. No production changes. The two files frames.c and fb.h in native18/ are unchanged copies from guest/ and display/ in that commit, with the original LICENSE and NOTICE. Only the single-frame conversion is invoked.
++
++## Physical evidence through Alpha 5
++
++The owner's December 28 SM-X520 log covers Android 17 X520XXUBDZJA, kernel 6.6.127, SELinux enforcing and renderD128 amdgpu 3.49.0. Family 147, device 0x73a0, both revisions 0x02300100, flags 0xc. ACCEL_WORKING=1 and GB_ADDR_CONFIG=0x142. Keep USWC GTT with no cached fallback. Alpha 3 drew zero at pixel 0. Alpha 4 passed upload and failed the blue clear. See [the clear change and research](../exp1.4/README.md) and [the deferred RADV control](../fallback/).
++
++Alpha 5 passed guarded GFX COPY_DATA. RadeonSI exp1.4, Mesa 26.1.0, ACO and the small linear graphics clear produced the expected images. Both runs passed all 4,096 pixels each for upload, blue clear and draw, linear stride 256 without staging. The first draw split red and green equally. A joined worker wrote a mapped UBO before submission on the GL thread. The two-axis draw passed too. Clear and draw fences returned 0x911c with successful graphics submissions. This supports native offscreen hardware rendering in the tested configuration. It does not validate general compute, tiling, compression, arbitrary cross-thread reuse or a complete hardware profile. The external display :0 connection failed with exit 78 before DRI3 or GLX. No hang reported.
++
++## Alpha 6 boundary
++
++Alpha 6 reuses the entire Alpha 5 x540 directory. A separate SAVE_WORKER build of exp1.3/render.c saves exactly 16 KiB after validating the worker draw. The next manual step requires all earlier exits and evidence. It opens the capture read-only, drops to uid/gid 65534 without groups or new privileges in the disposable guest, then runs a local authenticated Xvfb with GLX and MIT-SHM disabled. The XKB compiler link is created exclusively inside the new guest. The outer session directory remains private. No external X server or OneLinux session is required.
++
++The client checks the capture, flips GL rows, scales on CPU and copies via XPutImage. It verifies all 2304×1440 RGB values via XGetImage and checks the XWD conversion to X4FB including opaque alpha, format, stride, sequence and all pixels. Android displays a 64×40 sampled palette preview in memory. Confirm red/green stripes above magenta/cyan. This is a static test. The Android bitmap does not exercise the native18 SurfaceFlinger consumer. Stop at 5/6. The last optional stage still requires a separate authorized DRI3 server. Save logs and use cleanup. Never retry a failure or hang.
++
++## Reproduction and follow-up
++
++Use the full branch for the build. bridge/build reads Ubuntu Noble ARM64 URLs and SHA-256 values from ubuntu.lock, accepts BRIDGE_CACHE for previously verified deb files and bundles package copyright files under bridge/notices. The build reuses the pinned Ubuntu Base from the archived Alpha 2 APK. Host checks after packaging, with U pointing to a freshly extracted Ubuntu Base and B to the completed build directory, are
++
++    bash bridge/control "$B"
++    bash bridge/control "$B" "$U"
++    bash X540-Lab/validation/test-mount "$B" "$U"
++    python3 X540-Lab/validation/test-controller.py /path/to/ubuntu-base-24.04.5-base-arm64.tar.gz
++    D=$PWD
++    (cd "$B" && source ./env && bash "$D/X540-Lab/validation/loader-check" "$U" pkg/opt/x540)
++
++The second control uses QEMU user mode for Xvfb, present and frames with host shell and xkbcomp. Both controls use synthetic input and require local Unix sockets. Neither tests Android's uid transition, namespace policy, GPU or UI. Stop on any denial and retain the log.
++
++If XGetImage fails inspect X visual and input. For X4FB failure after XGetImage inspect XWD metadata, file ownership, stride and converter exit. After a clean static pass compare live XWD and X4FB with native18/gpu/frame-audit.py, then independently check the Android buffer dimensions, crop, transform, format, damage and publication fences. Isolate Gala from the same static pattern. Benchmark application and presented frame counts separately only after correctness. Keep the existing desktop fallback. The exp1.4 compute investigation still needs its own gated probe before enabling more rendering paths.
+diff --git a/bridge/build b/bridge/build
+new file mode 100755
+index 0000000..02c4f43
+--- /dev/null
++++ b/bridge/build
+@@ -0,0 +1,34 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++set -eo pipefail
++D=$(cd "$(dirname "$0")" && pwd)
++cd "$1"
++B=$PWD
++source ./env
++cache=$BRIDGE_CACHE
++[ -n "$cache" ] || cache=$B/bridge-debs
++mkdir -p "$cache"
++tmp=$(mktemp -d)
++trap 'rm -rf "$tmp"' EXIT
++while read -r sum url; do
++ file="$cache/$(basename "$url")"
++ if [ ! -f "$file" ]; then curl -fsSL --retry 2 "$url" -o "$file"; fi
++ echo "$sum  $file" | sha256sum -c -
++ dpkg-deb -x "$file" "$tmp"
++done <"$D/ubuntu.lock"
++out=$B/bridge
++[ ! -e "$out" ] || { [ -f "$out/SHA256SUMS" ] && mv "$out" "$tmp/old"; }
++mkdir "$out"
++cd "$out"
++mkdir notices
++cp "$D"/{run,session} "$tmp"/usr/bin/{Xvfb,xkbcomp} .
++cp -a "$tmp/usr/share/X11/xkb" .
++cp -a "$tmp/usr/lib/aarch64-linux-gnu" lib
++for f in "$tmp"/usr/share/doc/*/copyright; do cp -L "$f" "notices/$(basename "$(dirname "$f")")"; done
++cp "$D"/native18/{LICENSE,NOTICE} notices/
++compile(){ aarch64-linux-gnu-gcc-14 --sysroot="$B/sys" -Wall -Wextra -Werror -O2 -I"$D/native18" "$@"; }
++compile "$D/native18/frames.c" -o frames
++compile "$D/present.c" -o present -lX11
++p=$B/pkg/opt/x540
++compile -DSAVE_WORKER -I"$p/include" "$D/../exp1.3/render.c" -L"$p/lib" -Wl,-rpath-link,"$p/lib" -o capture -lGL -lEGL -lgbm -lX11 -pthread
++find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >SHA256SUMS
+diff --git a/bridge/control b/bridge/control
+new file mode 100755
+index 0000000..f9520d1
+--- /dev/null
++++ b/bridge/control
+@@ -0,0 +1,37 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++set -eo pipefail
++D=$(cd "$(dirname "$0")" && pwd)
++cd "$1"
++source ./env
++tmp=$(mktemp -d)
++trap 'rm -rf "$tmp"' EXIT
++gcc -O2 -I"$D/native18" -idirafter sys/usr/include "$D/present.c" -l:libX11.so.6 -o "$tmp/present"
++gcc -O2 "$D/native18/frames.c" -o "$tmp/frames"
++if [ "$#" -gt 1 ]; then
++ u=$(realpath "$2")/usr/lib/aarch64-linux-gnu
++ for tool in Xvfb present frames; do
++  cat >"$tmp/$tool" <<SCRIPT
++#!/bin/sh
++exec qemu-aarch64 "$u/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$PWD/bridge/lib:$PWD/pkg/opt/x540/lib:$u" "$PWD/bridge/$tool" "\$@"
++SCRIPT
++  chmod +x "$tmp/$tool"
++ done
++else
++ ln -s "$(command -v Xvfb)" "$tmp/Xvfb"
++fi
++ln -s "$PWD/bridge/xkb" "$tmp/xkb"
++cd "$tmp"
++python3 - <<'PY' >fixture
++import sys
++for i in range(4096):
++ r=(i*7+3)%16<8
++ sys.stdout.buffer.write(bytes([255*r,255*(not r),255*(i<2048),255]))
++PY
++mkdir work
++cd work
++"$D/session" "$tmp" <../fixture |cut -c1-80
++printf '\0' | dd of=../fixture conv=notrunc status=none
++if "$tmp/present" "$tmp/frames" <../fixture 2>negative; then exit 1; fi
++grep -q 'rgba\[i\]' negative
++echo "PASS bad capture rejected"
+diff --git a/bridge/native18/LICENSE b/bridge/native18/LICENSE
+new file mode 100644
+index 0000000..d645695
+--- /dev/null
++++ b/bridge/native18/LICENSE
+@@ -0,0 +1,202 @@
++
++                                 Apache License
++                           Version 2.0, January 2004
++                        http://www.apache.org/licenses/
++
++   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
++
++   1. Definitions.
++
++      "License" shall mean the terms and conditions for use, reproduction,
++      and distribution as defined by Sections 1 through 9 of this document.
++
++      "Licensor" shall mean the copyright owner or entity authorized by
++      the copyright owner that is granting the License.
++
++      "Legal Entity" shall mean the union of the acting entity and all
++      other entities that control, are controlled by, or are under common
++      control with that entity. For the purposes of this definition,
++      "control" means (i) the power, direct or indirect, to cause the
++      direction or management of such entity, whether by contract or
++      otherwise, or (ii) ownership of fifty percent (50%) or more of the
++      outstanding shares, or (iii) beneficial ownership of such entity.
++
++      "You" (or "Your") shall mean an individual or Legal Entity
++      exercising permissions granted by this License.
++
++      "Source" form shall mean the preferred form for making modifications,
++      including but not limited to software source code, documentation
++      source, and configuration files.
++
++      "Object" form shall mean any form resulting from mechanical
++      transformation or translation of a Source form, including but
++      not limited to compiled object code, generated documentation,
++      and conversions to other media types.
++
++      "Work" shall mean the work of authorship, whether in Source or
++      Object form, made available under the License, as indicated by a
++      copyright notice that is included in or attached to the work
++      (an example is provided in the Appendix below).
++
++      "Derivative Works" shall mean any work, whether in Source or Object
++      form, that is based on (or derived from) the Work and for which the
++      editorial revisions, annotations, elaborations, or other modifications
++      represent, as a whole, an original work of authorship. For the purposes
++      of this License, Derivative Works shall not include works that remain
++      separable from, or merely link (or bind by name) to the interfaces of,
++      the Work and Derivative Works thereof.
++
++      "Contribution" shall mean any work of authorship, including
++      the original version of the Work and any modifications or additions
++      to that Work or Derivative Works thereof, that is intentionally
++      submitted to Licensor for inclusion in the Work by the copyright owner
++      or by an individual or Legal Entity authorized to submit on behalf of
++      the copyright owner. For the purposes of this definition, "submitted"
++      means any form of electronic, verbal, or written communication sent
++      to the Licensor or its representatives, including but not limited to
++      communication on electronic mailing lists, source code control systems,
++      and issue tracking systems that are managed by, or on behalf of, the
++      Licensor for the purpose of discussing and improving the Work, but
++      excluding communication that is conspicuously marked or otherwise
++      designated in writing by the copyright owner as "Not a Contribution."
++
++      "Contributor" shall mean Licensor and any individual or Legal Entity
++      on behalf of whom a Contribution has been received by Licensor and
++      subsequently incorporated within the Work.
++
++   2. Grant of Copyright License. Subject to the terms and conditions of
++      this License, each Contributor hereby grants to You a perpetual,
++      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++      copyright license to reproduce, prepare Derivative Works of,
++      publicly display, publicly perform, sublicense, and distribute the
++      Work and such Derivative Works in Source or Object form.
++
++   3. Grant of Patent License. Subject to the terms and conditions of
++      this License, each Contributor hereby grants to You a perpetual,
++      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++      (except as stated in this section) patent license to make, have made,
++      use, offer to sell, sell, import, and otherwise transfer the Work,
++      where such license applies only to those patent claims licensable
++      by such Contributor that are necessarily infringed by their
++      Contribution(s) alone or by combination of their Contribution(s)
++      with the Work to which such Contribution(s) was submitted. If You
++      institute patent litigation against any entity (including a
++      cross-claim or counterclaim in a lawsuit) alleging that the Work
++      or a Contribution incorporated within the Work constitutes direct
++      or contributory patent infringement, then any patent licenses
++      granted to You under this License for that Work shall terminate
++      as of the date such litigation is filed.
++
++   4. Redistribution. You may reproduce and distribute copies of the
++      Work or Derivative Works thereof in any medium, with or without
++      modifications, and in Source or Object form, provided that You
++      meet the following conditions:
++
++      (a) You must give any other recipients of the Work or
++          Derivative Works a copy of this License; and
++
++      (b) You must cause any modified files to carry prominent notices
++          stating that You changed the files; and
++
++      (c) You must retain, in the Source form of any Derivative Works
++          that You distribute, all copyright, patent, trademark, and
++          attribution notices from the Source form of the Work,
++          excluding those notices that do not pertain to any part of
++          the Derivative Works; and
++
++      (d) If the Work includes a "NOTICE" text file as part of its
++          distribution, then any Derivative Works that You distribute must
++          include a readable copy of the attribution notices contained
++          within such NOTICE file, excluding those notices that do not
++          pertain to any part of the Derivative Works, in at least one
++          of the following places: within a NOTICE text file distributed
++          as part of the Derivative Works; within the Source form or
++          documentation, if provided along with the Derivative Works; or,
++          within a display generated by the Derivative Works, if and
++          wherever such third-party notices normally appear. The contents
++          of the NOTICE file are for informational purposes only and
++          do not modify the License. You may add Your own attribution
++          notices within Derivative Works that You distribute, alongside
++          or as an addendum to the NOTICE text from the Work, provided
++          that such additional attribution notices cannot be construed
++          as modifying the License.
++
++      You may add Your own copyright statement to Your modifications and
++      may provide additional or different license terms and conditions
++      for use, reproduction, or distribution of Your modifications, or
++      for any such Derivative Works as a whole, provided Your use,
++      reproduction, and distribution of the Work otherwise complies with
++      the conditions stated in this License.
++
++   5. Submission of Contributions. Unless You explicitly state otherwise,
++      any Contribution intentionally submitted for inclusion in the Work
++      by You to the Licensor shall be under the terms and conditions of
++      this License, without any additional terms or conditions.
++      Notwithstanding the above, nothing herein shall supersede or modify
++      the terms of any separate license agreement you may have executed
++      with Licensor regarding such Contributions.
++
++   6. Trademarks. This License does not grant permission to use the trade
++      names, trademarks, service marks, or product names of the Licensor,
++      except as required for reasonable and customary use in describing the
++      origin of the Work and reproducing the content of the NOTICE file.
++
++   7. Disclaimer of Warranty. Unless required by applicable law or
++      agreed to in writing, Licensor provides the Work (and each
++      Contributor provides its Contributions) on an "AS IS" BASIS,
++      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
++      implied, including, without limitation, any warranties or conditions
++      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
++      PARTICULAR PURPOSE. You are solely responsible for determining the
++      appropriateness of using or redistributing the Work and assume any
++      risks associated with Your exercise of permissions under this License.
++
++   8. Limitation of Liability. In no event and under no legal theory,
++      whether in tort (including negligence), contract, or otherwise,
++      unless required by applicable law (such as deliberate and grossly
++      negligent acts) or agreed to in writing, shall any Contributor be
++      liable to You for damages, including any direct, indirect, special,
++      incidental, or consequential damages of any character arising as a
++      result of this License or out of the use or inability to use the
++      Work (including but not limited to damages for loss of goodwill,
++      work stoppage, computer failure or malfunction, or any and all
++      other commercial damages or losses), even if such Contributor
++      has been advised of the possibility of such damages.
++
++   9. Accepting Warranty or Additional Liability. While redistributing
++      the Work or Derivative Works thereof, You may choose to offer,
++      and charge a fee for, acceptance of support, warranty, indemnity,
++      or other liability obligations and/or rights consistent with this
++      License. However, in accepting such obligations, You may act only
++      on Your own behalf and on Your sole responsibility, not on behalf
++      of any other Contributor, and only if You agree to indemnify,
++      defend, and hold each Contributor harmless for any liability
++      incurred by, or claims asserted against, such Contributor by reason
++      of your accepting any such warranty or additional liability.
++
++   END OF TERMS AND CONDITIONS
++
++   APPENDIX: How to apply the Apache License to your work.
++
++      To apply the Apache License to your work, attach the following
++      boilerplate notice, with the fields enclosed by brackets "[]"
++      replaced with your own identifying information. (Don't include
++      the brackets!)  The text should be enclosed in the appropriate
++      comment syntax for the file format. We also recommend that a
++      file or class name and description of purpose be included on the
++      same "printed page" as the copyright notice for easier
++      identification within third-party archives.
++
++   Copyright [yyyy] [name of copyright owner]
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++   you may not use this file except in compliance with the License.
++   You may obtain a copy of the License at
++
++       http://www.apache.org/licenses/LICENSE-2.0
++
++   Unless required by applicable law or agreed to in writing, software
++   distributed under the License is distributed on an "AS IS" BASIS,
++   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++   See the License for the specific language governing permissions and
++   limitations under the License.
+diff --git a/bridge/native18/NOTICE b/bridge/native18/NOTICE
+new file mode 100644
+index 0000000..ab7b869
+--- /dev/null
++++ b/bridge/native18/NOTICE
+@@ -0,0 +1,31 @@
++OneOS
++Copyright 2026 The OneOS Authors
++
++This product is licensed under the Apache License, Version 2.0 (see LICENSE),
++except for the parts below, which keep their own terms.
++
++OneOS is built on OneLineage by WeWaffles (https://github.com/WeWaffles/OneLineage).
++The session scripts in switcher/assets/ started from OneLineage's scripts.
++OneLineage has no license; WeWaffles gave written permission to publish OneOS
++on top of it with full credit. That permission is not a license to reuse the
++OneLineage-derived parts elsewhere.
++
++The guest images OneOS runs are built with MysticGSI
++(https://github.com/MysticGSI/mysticgsi), Copyright 2024-2026 The MysticGSI
++Authors, Apache License 2.0, which includes work from the TrebleDroid project by
++Pierre-Hugues Husson and contributors. MysticGSI is not part of this repository.
++
++The app uses the OneUIProject libraries (SESL, oneui-design, oneui-icons, MIT
++License) and other open-source libraries listed with their licenses in
++CREDITS.md.
++
++The `linux/` and `devices/` Linux-guest stack additionally builds on open-source
++projects that retain their own licenses (see CREDITS.md for details), including
++Mesa / Turnip (MIT), virglrenderer / Droid-VM (MIT), wlroots and labwc (MIT),
++Quickshell (LGPL-3.0), OrchardLinux/omarchy-a, postmarketOS mobile-config-firefox
++(MPL-2.0), FFmpeg (LGPL-2.1+ / GPL), KDE Plasma (GPL / LGPL), and libhybris
++(LGPL-2.1 / Apache-2.0 — any distributed binaries linked against libhybris must
++comply with LGPL-2.1 source and relinking obligations).
++
++Galaxy and One UI are trademarks of Samsung Electronics; Android and Pixel of
++Google LLC; ColorOS of OPPO. OneOS is not affiliated with any of them.
+diff --git a/bridge/native18/fb.h b/bridge/native18/fb.h
+new file mode 100644
+index 0000000..80a4896
+--- /dev/null
++++ b/bridge/native18/fb.h
+@@ -0,0 +1,9 @@
++// linux-x400: the frame file the guest writes and the display helper shows.
++// Header (little endian) then pixels at FB_PIXELS; seq is written last, after the pixels and a release fence.
++#ifndef X400_FB_H
++#define X400_FB_H
++#include <stdint.h>
++#define FB_MAGIC 0x42463458u          /* "X4FB" */
++#define FB_PIXELS 4096
++struct fb_header { uint32_t magic, width, height, stride, format; uint32_t pad[3]; volatile uint64_t seq; };
++#endif
+diff --git a/bridge/native18/frames.c b/bridge/native18/frames.c
+new file mode 100644
+index 0000000..60c677c
+--- /dev/null
++++ b/bridge/native18/frames.c
+@@ -0,0 +1,70 @@
++// Fixed 2304x1440 TrueColor Xvfb screen to OneOS shared-frame protocol.
++#define _GNU_SOURCE
++#include "fb.h"
++#include <arpa/inet.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <signal.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#include <time.h>
++enum { W=2304,H=1440,N=W*H,OFFSET=160+256*12 };
++static volatile sig_atomic_t done;
++static void stop(int s){(void)s;done=1;}
++static int valid(const uint32_t *p){
++    const uint32_t wanted[]={160,7,2,24,W,H,0,0,32,0,32,32,4*W,4,0xff0000,0xff00,0xff,8,256,256,W,H};
++    for(size_t i=0;i<sizeof wanted/sizeof *wanted;i++)if(ntohl(p[i])!=wanted[i])return 0;
++    return 1;
++}
++int main(int argc,char **argv){
++    if(getuid()==0||argc!=4||(strcmp(argv[3],"once")&&strcmp(argv[3],"stream")))return 64;
++    int input=open(argv[1],O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
++    struct stat s;
++    if(input<0||fstat(input,&s)||!S_ISREG(s.st_mode)||s.st_uid!=getuid()||
++       (s.st_mode&0077)||s.st_size!=OFFSET+4*N)return 65;
++    uint32_t *file=mmap(NULL,s.st_size,PROT_READ,MAP_SHARED,input,0);
++    if(file==MAP_FAILED||!valid(file))return 66;
++    int fd=open(argv[2],O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
++    if(fd<0||ftruncate(fd,FB_PIXELS+4*N))return 67;
++    struct fb_header *h=mmap(NULL,FB_PIXELS+4*N,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
++    if(h==MAP_FAILED)return 68;
++    h->magic=FB_MAGIC;h->width=W;h->height=H;h->stride=W*4;h->format=5;
++    uint32_t *dst=(uint32_t*)((char*)h+FB_PIXELS), *src=file+OFFSET/4;
++    signal(SIGTERM,stop);signal(SIGINT,stop);
++    uint64_t seq=0;
++    unsigned idle=0, tick=0; int saving=0;
++    struct timespec next;
++    if (clock_gettime(CLOCK_MONOTONIC, &next) < 0) return 69;
++    do{
++        int changed=0;
++        for(int i=0;i<N;i++){
++            uint32_t c=src[i]|0xff000000u;
++            if(dst[i]!=c){dst[i]=c;changed=1;}
++        }
++        if(changed)__atomic_store_n(&h->seq,++seq,__ATOMIC_RELEASE);
++        if(!strcmp(argv[3],"once"))break;
++        // Reduce memory bandwidth on static screens. No Android power changes.
++        if (changed) idle=0; else if (idle<60) ++idle;
++        if (++tick>=30) {
++            tick=0;
++            saving=access("/run/user/12000/save-power", F_OK)==0;
++        }
++        next.tv_nsec += idle>=60 ? 50000000 : saving ? 33333333 : 16666667;
++        if (next.tv_nsec >= 1000000000) {
++            next.tv_sec++;
++            next.tv_nsec -= 1000000000;
++        }
++        struct timespec now;
++        if (clock_gettime(CLOCK_MONOTONIC, &now) < 0) return 69;
++        if (next.tv_sec < now.tv_sec ||
++            (next.tv_sec == now.tv_sec && next.tv_nsec < now.tv_nsec))
++            next = now;
++        while (!done && clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL) == EINTR) {}
++    }while(!done);
++    printf("Published %llu X4FB frames\n",(unsigned long long)seq);
++    return 0;
++}
+diff --git a/bridge/present.c b/bridge/present.c
+new file mode 100644
+index 0000000..928dbbc
+--- /dev/null
++++ b/bridge/present.c
+@@ -0,0 +1,97 @@
++// SPDX-License-Identifier: MIT
++#include <X11/Xlib.h>
++#include <X11/Xutil.h>
++#include "fb.h"
++#include <stdio.h>
++#include <stdlib.h>
++#include <unistd.h>
++#include <sys/wait.h>
++#include <sys/stat.h>
++#include <sys/mman.h>
++#include <fcntl.h>
++
++enum { W=2304,H=1440,N=W*H };
++#define CHECK(c) do { if(!(c)){fprintf(stderr,"FAIL bridge line %d %s\n",__LINE__,#c);return 1;} }while(0)
++
++static int layout(XImage *im)
++{
++    if(!im)return 0;
++    printf("X11 %dx%d depth=%d bpp=%d stride=%d masks=%lx/%lx/%lx\n",
++           im->width,im->height,im->depth,im->bits_per_pixel,im->bytes_per_line,
++           im->red_mask,im->green_mask,im->blue_mask);
++    return im->width==W && im->height==H && im->depth==24 &&
++        im->bits_per_pixel==32 && im->bytes_per_line==4*W && im->byte_order==LSBFirst &&
++        im->red_mask==0xff0000 && im->green_mask==0xff00 && im->blue_mask==0xff;
++}
++
++static int verify(const uint32_t *p,int opaque)
++{
++    for(int y=0;y<H;y++)for(int x=0;x<W;x++){
++        int col=x/36;
++        unsigned expected=((col*7+3)%16<8?0xff0000:0xff00) | (y>=H/2?255:0);
++        unsigned got=p[y*W+x];
++        if(opaque)expected|=0xff000000;
++        else got&=0xffffff;
++        if(got!=expected){
++            fprintf(stderr,"FAIL %d,%d got=%08x expected=%08x\n",x,y,got,expected);
++            return 0;
++        }
++    }
++    return 1;
++}
++
++int main(int argc,char **argv)
++{
++    setbuf(stdout,NULL);
++    CHECK(argc==2 && getuid()!=0);
++    uint8_t rgba[4096][4];
++    CHECK(fread(rgba,1,sizeof rgba,stdin)==sizeof rgba && getchar()==EOF && !ferror(stdin));
++    for(int i=0;i<4096;i++){
++        int red=(i*7+3)%16<8;
++        CHECK(rgba[i][0]==255*red && rgba[i][1]==255*!red &&
++              rgba[i][2]==255*(i<2048) && rgba[i][3]==255);
++    }
++    Display *d=XOpenDisplay(NULL);
++    CHECK(d);
++    int s=DefaultScreen(d);
++    CHECK(DisplayWidth(d,s)==W && DisplayHeight(d,s)==H &&
++          DefaultDepth(d,s)==24 && DefaultVisual(d,s)->class==TrueColor);
++    Window w=RootWindow(d,s);
++    XImage *im=XCreateImage(d,DefaultVisual(d,s),24,ZPixmap,0,calloc(N,4),W,H,32,0);
++    CHECK(layout(im) && im->data);
++    for(int y=0;y<H;y++)for(int x=0;x<W;x++){
++        const uint8_t *v=rgba[(63-y*64/H)*64+x*64/W];
++        ((uint32_t*)im->data)[y*W+x]=(v[0]<<16)|(v[1]<<8)|v[2];
++    }
++    XPutImage(d,w,DefaultGC(d,s),im,0,0,0,0,W,H);
++    XSync(d,False);
++    XDestroyImage(im);
++    im=XGetImage(d,w,0,0,W,H,AllPlanes,ZPixmap);
++    CHECK(layout(im) && verify((uint32_t*)im->data,0));
++    XDestroyImage(im);
++    puts("PASS XGetImage 3317760 pixels");
++    CHECK(!chmod("Xvfb_screen0",0600));
++    pid_t pid=fork();
++    CHECK(pid>=0);
++    if(!pid){execl(argv[1],"frames","Xvfb_screen0","fb.bin","once",(char*)NULL);_exit(127);}
++    int status;
++    CHECK(waitpid(pid,&status,0)==pid && WIFEXITED(status) && !WEXITSTATUS(status));
++    int fd=open("fb.bin",O_RDONLY|O_NOFOLLOW);
++    struct stat st;
++    CHECK(fd>=0 && !fstat(fd,&st) && st.st_size==FB_PIXELS+4*N);
++    const struct fb_header *h=mmap(NULL,st.st_size,PROT_READ,MAP_PRIVATE,fd,0);
++    CHECK(h!=MAP_FAILED && h->magic==FB_MAGIC && h->width==W && h->height==H &&
++          h->format==5 && h->stride==4*W && __atomic_load_n(&h->seq,__ATOMIC_ACQUIRE)==1);
++    const uint32_t *p=(const uint32_t*)((const char*)h+FB_PIXELS);
++    CHECK(verify(p,1));
++    XCloseDisplay(d);
++    puts("PASS X4FB 3317760 pixels");
++    char line[2561];
++    for(int i=0;i<2560;i++){
++        unsigned c=p[(36*(i/64)+18)*W+36*(i%64)+18];
++        line[i]=(c&255)?(c&0xff00?'C':'M'):(c&0xff00?'G':'R');
++    }
++    line[2560]=0;
++    printf("FRAME %s\n",line);
++    return 0;
++}
+diff --git a/bridge/run b/bridge/run
+new file mode 100755
+index 0000000..092eaa4
+--- /dev/null
++++ b/bridge/run
+@@ -0,0 +1,21 @@
++#!/bin/sh
++# SPDX-License-Identifier: MIT
++set -eu
++umask 077
++unset LD_LIBRARY_PATH DISPLAY XAUTHORITY
++[ "$(pwd -P)" = /opt/x540-test ] && [ -f .session ] || exit 77
++[ "$(cat .disposable-bridge)" = alpha6 ] || exit 77
++chmod o+x . x540
++chmod -R a+rX bridge x540/lib
++[ ! -L /tmp/.X11-unix ] && [ -d /tmp/.X11-unix ] || exit 77
++chmod 1777 /tmp /tmp/.X11-unix
++bin=$PWD/bridge
++work=$(mktemp -d /tmp/x540.XXXXXXXX)
++ln -sT "$bin/xkbcomp" /usr/bin/xkbcomp
++trap 'unlink /usr/bin/xkbcomp; rm -rf "$work"' EXIT
++trap 'exit 1' HUP TERM INT
++exec 7<worker.rgba
++chown 65534:65534 "$work"
++cd "$work"
++setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
++ /usr/bin/env LD_LIBRARY_PATH="$bin/lib:$bin/../x540/lib" "$bin/session" "$bin" <&7
+diff --git a/bridge/session b/bridge/session
+new file mode 100755
+index 0000000..0447c23
+--- /dev/null
++++ b/bridge/session
+@@ -0,0 +1,31 @@
++#!/bin/sh
++# SPDX-License-Identifier: MIT
++set -eu
++umask 077
++[ "$(id -u)" != 0 ]
++bin=$1
++export HOME=$PWD XAUTHORITY=$PWD/auth
++{
++ printf '\377\377\000\000\000\000\000\022MIT-MAGIC-COOKIE-1\000\020'
++ dd if=/dev/urandom bs=16 count=1 status=none
++} >auth
++[ "$(wc -c <auth)" = 44 ]
++"$bin/Xvfb" -displayfd 3 -screen 0 2304x1440x24 -nolisten tcp -noreset \
++ -auth "$XAUTHORITY" -fbdir "$PWD" -xkbdir "$bin/xkb" \
++ -extension GLX -extension MIT-SHM 3>display </dev/null &
++pid=$!
++trap 'kill "$pid" 2>/dev/null || :; wait "$pid" || :' EXIT
++trap 'exit 1' HUP TERM INT
++i=0
++while [ ! -s display ]; do
++ kill -0 "$pid"
++ i=$((i+1))
++ [ "$i" -lt 200 ] || { echo 'Xvfb startup timeout'; exit 1; }
++ sleep .05
++done
++n=$(cat display)
++case "$n" in ''|*[!0-9]*) exit 1;; esac
++export DISPLAY=:$n
++echo "Private Xvfb $DISPLAY CPU copy"
++"$bin/present" "$bin/frames"
++kill -0 "$pid"
+diff --git a/bridge/ubuntu.lock b/bridge/ubuntu.lock
+new file mode 100644
+index 0000000..315491f
+--- /dev/null
++++ b/bridge/ubuntu.lock
+@@ -0,0 +1,11 @@
++911411fb6fdfb4ab91dd4242f5a0a5e1f47b38e003a25c8dc7730238cb323e18 https://ports.ubuntu.com/ubuntu-ports/pool/main/b/brotli/libbrotli1_1.1.0-2ubuntu0.1_arm64.deb
++6e724abe81e94ff73d9b28b545a13329c0b7e4ea6fd8022ecbcd2b3492d0117d https://ports.ubuntu.com/ubuntu-ports/pool/main/libp/libpng1.6/libpng16-16t64_1.6.43-5ubuntu0.7_arm64.deb
++d334b74c57a7c7b7847c1851161ead832a66e4160cf8393bbd142bd3864ee75e https://ports.ubuntu.com/ubuntu-ports/pool/main/f/freetype/libfreetype6_2.13.2+dfsg-1ubuntu0.2_arm64.deb
++81065c180e30302950a1bd39428d335797126ef89dc2922f89216678720d4eca https://ports.ubuntu.com/ubuntu-ports/pool/main/p/pixman/libpixman-1-0_0.42.2-1build1_arm64.deb
++e99f2a0b4c56cdf35dec489e56b6a8418826cab8ce6306ec6d0bd98e2cd0014a https://ports.ubuntu.com/ubuntu-ports/pool/main/x/xkeyboard-config/xkb-data_2.41-2ubuntu1.1_all.deb
++da7d27f330c0ab544ca9990de267defb909bd01f2362d8b02bcd581a4b8689d2 https://ports.ubuntu.com/ubuntu-ports/pool/main/libx/libxkbfile/libxkbfile1_1.1.0-1build4_arm64.deb
++5d021e7c79fcde0c3940fe1765e54cf483782b03f06563795b056df8fccd9a4b https://ports.ubuntu.com/ubuntu-ports/pool/main/libf/libfontenc/libfontenc1_1.1.8-1build1_arm64.deb
++26f2bf9c0d9b42d8230aa2c070076054b0ed06519bb9141c05a9c3164732fef1 https://ports.ubuntu.com/ubuntu-ports/pool/main/libu/libunwind/libunwind8_1.6.2-3build1.1_arm64.deb
++64635511de505f71c7f80f0d0c6cb2c08ed02bd22884f9c7794a8707f6cf88c3 https://ports.ubuntu.com/ubuntu-ports/pool/main/libx/libxfont/libxfont2_2.0.6-1+deb13u1build0.24.04.2_arm64.deb
++1be1f73f3f9c62540591ab9ed79391b07e446af258574316f3e15cf2026ca117 https://ports.ubuntu.com/ubuntu-ports/pool/main/x/x11-xkb-utils/x11-xkb-utils_7.7+8build2_arm64.deb
++15827310fc6f356ba8259b102301f5417264f742a9abf3bd7f3487dc1c5ad42c https://ports.ubuntu.com/ubuntu-ports/pool/universe/x/xorg-server/xvfb_21.1.12-1ubuntu1.9_arm64.deb
+diff --git a/exp1.3/render.c b/exp1.3/render.c
+index eb89f0b..0ead052 100644
+--- a/exp1.3/render.c
++++ b/exp1.3/render.c
+@@ -95,6 +95,15 @@ static void check_pixels(enum phase phase)
+  printf("%s mismatch=%u zero=%u sentinel=%u blue=%u red=%u green=%u\n",
+         name,bad,zero,sentinel,blue,red,green);
+  if(bad)exit(1);
++#ifdef SAVE_WORKER
++ if(threaded && phase==DRAW){
++  int fd=open("worker.rgba",O_CREAT|O_EXCL|O_WRONLY|O_NOFOLLOW,0600);
++  REQUIRE(fd>=0);
++  REQUIRE(write(fd,pixels,sizeof pixels)==sizeof pixels);
++  REQUIRE(!close(fd));
++  puts("PASS captured worker RGBA");
++ }
++#endif
+  printf("PASS %s 4096 pixels\n",name);
+ }
+ 

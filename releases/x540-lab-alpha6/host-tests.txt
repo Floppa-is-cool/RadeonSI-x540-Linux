@@ -1,0 +1,102 @@
+package: name='org.onelinux.x540lab.alpha6' versionCode='6' versionName='1.0-alpha6' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+launchable-activity: name='org.onelinux.x540lab.MainActivity'  label='' icon=''
+Verified using v3 scheme (APK Signature Scheme v3): true
+Signer #1 certificate SHA-256 digest: 99e9cc7009b317f09a8102e3941985117b2e3295338bf893214bf5d127e2fb0e
+PASS zipalign
+PASS APK kit match and identical Alpha 5 driver
+PASS stage order, persisted stops, root input validation, evidence and exit gates
+PASS APK dex, assembly, pinned ARM64 archive digests
+PASS root, model, enforcing and missing-device guards
+PASS damaged stdin refused before extraction
+PASS namespace failure before chroot, saved mount log, no GPU access
+PASS verified extraction, namespace preconditions, all six simulated stages, log recovery and cookie removal
+PASS busy cleanup refusal, reboot gate and scoped deletion
+PASS JVM controller, full binary pipe, failure lockout, no retries, recovery, export and cleanup
+PASS stopped without retry info exit 42
+PASS stopped without retry buffers exit 42
+PASS stopped without retry offscreen exit 42
+PASS stopped without retry threads exit 42
+PASS stopped without retry bridge exit 42
+PASS stopped without retry x11 exit 42
+PASS stopped without retry offscreen hang 124
+PASS stopped without retry offscreen falsepass 65
+PASS stopped without retry info falsepass 65
+PASS stopped without retry buffers falsepass 65
+PASS stopped without retry threads falsepass 65
+PASS stopped without retry bridge falsepass 65
+PASS individual stages, ordering and repeat suppression
+PASS missing DISPLAY stops before X11 and preserves completed prerequisites
+PASS interrupted stage blocked
+PASS permissive SELinux refused before opening device
+PASS rejected missing evidence ARIEL clear gfx blitter
+PASS rejected missing evidence ARIEL CB0 linear=1
+PASS rejected missing evidence ARIEL submit ip=0
+PASS rejected missing evidence PASS clear 4096 pixels
+PASS rejected missing evidence ARIEL map linear=1 staging=0
+PASS rejected missing evidence upload fence result=0x911c
+PASS rejected failed kernel submit despite success markers
+PASS load device
+PASS load render
+PASS load libEGL.so.1.0.0
+PASS load libGL.so.1.2.0
+PASS load libGLESv1_CM.so.1.1.0
+PASS load libGLESv2.so.2.0.0
+PASS load libX11-xcb.so.1
+PASS load libX11.so.6
+PASS load libXau.so.6
+PASS load libXdmcp.so.6
+PASS load libXext.so.6
+PASS load libXxf86vm.so.1
+PASS load libdrm.so.2
+PASS load libdrm_amdgpu.so.1
+PASS load libelf.so.1
+PASS load libexpat.so.1
+PASS load libffi.so.8
+PASS load libgbm.so.1.0.0
+PASS load libgcc_s.so.1
+PASS load libstdc++.so.6
+PASS load libwayland-client.so.0
+PASS load libxcb-dri3.so.0
+PASS load libxcb-glx.so.0
+PASS load libxcb-present.so.0
+PASS load libxcb-randr.so.0
+PASS load libxcb-shm.so.0
+PASS load libxcb-sync.so.1
+PASS load libxcb-xfixes.so.0
+PASS load libxcb.so.1
+PASS load libxshmfence.so.1
+PASS load libz.so.1
+PASS load libzstd.so.1
+PASS load libdril_dri.so
+PASS load dri_gbm.so
+PASS provider loaded, missing X server refused
+PASS all mount calls including optional X11 and cookie
+PASS simulated info exit 42
+PASS simulated logs exit 0
+PASS verified Ubuntu and diagnostic extraction, payload hashes, log retrieval. No mounts or GPU access.
+PASS load bridge/Xvfb
+PASS load bridge/xkbcomp
+PASS load bridge/frames
+PASS load bridge/present
+PASS load bridge/capture
+PASS load /tmp/u/usr/bin/setpriv
+Host synthetic control
+_XSERVTransmkdir: Owner of /tmp/.X11-unix should be set to root
+Private Xvfb :0 CPU copy
+X11 2304x1440 depth=24 bpp=32 stride=9216 masks=ff0000/ff00/ff
+X11 2304x1440 depth=24 bpp=32 stride=9216 masks=ff0000/ff00/ff
+PASS XGetImage 3317760 pixels
+Published 1 X4FB frames
+PASS X4FB 3317760 pixels
+FRAME RGRGGRGRGRGRRGRGRGRGGRGRGRGRRGRGRGRGGRGRGRGRRGRGRGRGGRGRGRGRRGRGRGRGGRGRGR
+PASS bad capture rejected
+QEMU ARM64 synthetic control
+_XSERVTransmkdir: Owner of /tmp/.X11-unix should be set to root
+Private Xvfb :0 CPU copy
+X11 2304x1440 depth=24 bpp=32 stride=9216 masks=ff0000/ff00/ff
+X11 2304x1440 depth=24 bpp=32 stride=9216 masks=ff0000/ff00/ff
+PASS XGetImage 3317760 pixels
+Published 1 X4FB frames
+PASS X4FB 3317760 pixels
+FRAME RGRGGRGRGRGRRGRGRGRGGRGRGRGRRGRGRGRGGRGRGRGRRGRGRGRGGRGRGRGRRGRGRGRGGRGRGR
+PASS bad capture rejected
