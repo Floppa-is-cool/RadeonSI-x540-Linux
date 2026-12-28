@@ -1,0 +1,36 @@
+#!/bin/sh
+echo "$1" >> calls
+if [ "$1" = "$bad" ]; then
+ case "$kind" in hang) sleep 5;; falsepass) echo llvmpipe; exit 0;; *) exit 42;; esac
+fi
+case "$1" in
+ info)
+ echo 'INFO queries complete'
+ echo 'ELIGIBILITY failures=0';;
+ buffers)
+ echo 'PASS GFX COPY_DATA fence and guarded readback'
+ echo 'OK amdgpu_device_deinitialize(dev)'
+ echo 'OK amdgpu_cs_ctx_free(ctx)';;
+ frames)
+ echo 'GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49, simulated)'
+ echo 'upload fence result=0x911c'
+ echo 'ARIEL map linear=1 staging=0 stride=256 format=mock box=64x64'
+ echo 'PASS upload 4096 pixels'
+ echo 'GLSL 330 compiled and linked'
+ echo 'ARIEL clear gfx blitter 64x64 linear'
+ echo 'ARIEL CB0 linear=1 dcc=0 info=mock'
+ echo 'ARIEL submit ip=0 bos=3 result=0'
+ echo 'clear fence result=0x911a'
+ echo 'ARIEL map linear=1 staging=0 stride=256 format=mock box=64x64'
+ echo 'PASS clear 4096 pixels'
+ for i in 0 1 2 3 4 5 6 7; do
+  echo "BEGIN reuse frame=$i"
+  echo 'ARIEL submit ip=0 bos=3 result=0'
+  echo 'GL fence result=0x911c'
+  echo 'ARIEL map linear=1 staging=0 stride=256 format=mock box=64x64'
+  echo 'PASS draw 4096 pixels'
+  echo "PASS reuse frame=$i pixels=4096"
+ done
+ echo 'PASS reuse frames=8 pixels=32768';;
+ *) exit 2;;
+esac

@@ -1,0 +1,163 @@
+--- a/render.c
++++ b/render.c
+@@ -35,10 +35,12 @@
+ }
+ #include <pthread.h>
+ static int threaded;
++/* Only the GL thread advances this index, after joining the worker. */
++static unsigned frame;
+ static void *upload(void *map)
+ {
+  volatile float *values=map;
+- for(int i=0;i<16;i++)values[i]=(float)((i*7+3)%16);
++ for(int i=0;i<16;i++)values[i]=(float)((i*7+3+7*frame)%16);
+ #ifdef __aarch64__
+  __asm__ volatile("dsb sy" ::: "memory");
+ #endif
+@@ -52,7 +54,7 @@
+  }else if(phase==CLEAR){
+   v[0]=0;v[1]=0;v[2]=255;v[3]=255;
+  }else{
+-  int left=threaded ? (i*7+3)%16<8 : i%64<32;
++  int left=threaded ? ((i+frame)*7+3)%16<8 : i%64<32;
+   v[0]=255*left;v[1]=255*!left;v[2]=255*(threaded && i<2048);v[3]=255;
+  }
+ }
+@@ -65,6 +67,9 @@
+  GLsync fence=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
+  REQUIRE(fence);
+  GLenum status=glClientWaitSync(fence,GL_SYNC_FLUSH_COMMANDS_BIT,5000000000ULL);
++#ifdef HOST_CONTROL
++ if(phase==DRAW && frame==3 && getenv("INJECT_TIMEOUT"))status=GL_TIMEOUT_EXPIRED;
++#endif
+  printf("%s fence result=%#x\n",phase==DRAW?"GL":name,status);
+  REQUIRE(status==GL_ALREADY_SIGNALED || status==GL_CONDITION_SATISFIED);
+  glDeleteSync(fence);
+@@ -75,7 +80,12 @@
+  REQUIRE(glGetError()==GL_NO_ERROR);
+ #ifdef HOST_CONTROL
+  const char *fault=getenv("INJECT");
+- if(fault && !strcmp(fault,name))memset(pixels[4095],0,4);
++ if(fault && !strcmp(fault,name) && (phase!=DRAW || frame==3))memset(pixels[4095],0,4);
++ static unsigned char previous[sizeof pixels];
++ if(phase==DRAW){
++  if(frame==3 && getenv("INJECT_STALE"))memcpy(pixels,previous,sizeof pixels);
++  memcpy(previous,pixels,sizeof pixels);
++ }
+ #endif
+  unsigned bad=0,zero=0,blue=0,red=0,green=0,sentinel=0;
+  for(int i=0;i<4096;i++){
+@@ -123,6 +133,17 @@
+  glDeleteTextures(1,&tex);
+ }
+
++static void update_ubo(void)
++{
++  void *map=glMapBufferRange(GL_UNIFORM_BUFFER,0,64,GL_MAP_WRITE_BIT|(frame ? 0 : GL_MAP_INVALIDATE_BUFFER_BIT));
++  REQUIRE(map);
++  pthread_t producer;
++  REQUIRE(!pthread_create(&producer,NULL,upload,map));
++  REQUIRE(!pthread_join(producer,NULL));
++  REQUIRE(glUnmapBuffer(GL_UNIFORM_BUFFER));
++  REQUIRE(glGetError()==GL_NO_ERROR);
++}
++
+ static void draw(int window)
+ {
+  const char *r=(const char*)glGetString(GL_RENDERER);
+@@ -174,12 +195,7 @@
+   glGenBuffers(1,&ubo);
+   glBindBuffer(GL_UNIFORM_BUFFER,ubo);
+   glBufferData(GL_UNIFORM_BUFFER,64,NULL,GL_STREAM_DRAW);
+-  void *map=glMapBufferRange(GL_UNIFORM_BUFFER,0,64,GL_MAP_WRITE_BIT|GL_MAP_INVALIDATE_BUFFER_BIT);
+-  REQUIRE(map);
+-  pthread_t producer;
+-  REQUIRE(!pthread_create(&producer,NULL,upload,map));
+-  REQUIRE(!pthread_join(producer,NULL));
+-  REQUIRE(glUnmapBuffer(GL_UNIFORM_BUFFER));
++  update_ubo();
+   GLuint block=glGetUniformBlockIndex(p,"Data");
+   REQUIRE(block!=GL_INVALID_INDEX);
+   glUniformBlockBinding(p,block,0);
+@@ -190,54 +206,25 @@
+  glClearColor(0,0,1,1);
+  glClear(GL_COLOR_BUFFER_BIT);
+  if(!window)check_pixels(CLEAR);
+- puts("BEGIN glDrawArrays");
+- glDrawArrays(GL_TRIANGLES,0,3);
+- check_pixels(DRAW);
+- puts("4096 pixels correct");
+- if(threaded)puts("PASS worker UBO and two-axis readback");
+-}
+-static void present(void)
+-{
+- Display *d=XOpenDisplay(NULL);
+- REQUIRE(d);
+- int a[]={GLX_RGBA,GLX_DOUBLEBUFFER,GLX_RED_SIZE,8,GLX_GREEN_SIZE,8,GLX_BLUE_SIZE,8,None};
+- XVisualInfo *v=glXChooseVisual(d,DefaultScreen(d),a);
+- REQUIRE(v);
+- Window root=RootWindow(d,v->screen);
+- XSetWindowAttributes w={.colormap=XCreateColormap(d,root,v->visual,AllocNone),.override_redirect=True};
+- Window win=XCreateWindow(d,root,0,0,64,64,0,v->depth,InputOutput,v->visual,CWColormap|CWOverrideRedirect,&w);
+- XMapRaised(d,win);
+- XSync(d,False);
+- GLXContext c=glXCreateContext(d,v,NULL,True);
+- REQUIRE(c && glXIsDirect(d,c) && glXMakeCurrent(d,win,c));
+- draw(1);
+- puts("BEGIN glXSwapBuffers");
+- glXSwapBuffers(d,win);
+- glXWaitGL();
+- int verified=0;
+- for(int i=0;i<50 && !verified;i++){
+-  XImage *img=XGetImage(d,win,0,0,64,64,AllPlanes,ZPixmap);
+-  REQUIRE(img);
+-  unsigned long rgb=v->red_mask|v->green_mask|v->blue_mask;
+-  verified=(XGetPixel(img,8,32)&rgb)==v->red_mask && (XGetPixel(img,56,32)&rgb)==v->green_mask;
+-  XDestroyImage(img);
+-  if(!verified)usleep(20000);
+- }
+- REQUIRE(verified);
+- puts("GLX swap and XGetImage verified");
+- glXMakeCurrent(d,None,NULL);
+- glXDestroyContext(d,c);
+- XDestroyWindow(d,win);
+- XFree(v);
+- XCloseDisplay(d);
++ /* No orphaning request after frame zero. No next write until the prior
++  * fence completed and every RGBA value was compared. */
++ for(frame=0;frame<8;frame++){
++  printf("BEGIN reuse frame=%u\n",frame);
++  if(frame)update_ubo();
++  puts("BEGIN glDrawArrays");
++  glDrawArrays(GL_TRIANGLES,0,3);
++  check_pixels(DRAW);
++  printf("PASS reuse frame=%u pixels=4096\n",frame);
++ }
++ puts("PASS reuse frames=8 pixels=32768");
+ }
+ int main(int argc,char **argv)
+ {
+  setbuf(stdout,NULL);
+- if(argc==2 && !strcmp(argv[1],"x11")){present();return 0;}
+- threaded=argc==3 && !strcmp(argv[2],"threads");
+- if(argc!=2 && !threaded)return 2;
++ if(argc!=2)return 2;
++ threaded=1;
+ #ifdef HOST_CONTROL
++ (void)argv;
+  EGLDisplay d=eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,NULL,NULL);
+ #else
+  int fd=open(argv[1],O_RDWR|O_CLOEXEC);
+@@ -257,9 +244,9 @@
+  REQUIRE(c!=EGL_NO_CONTEXT);
+  REQUIRE(eglMakeCurrent(d,EGL_NO_SURFACE,EGL_NO_SURFACE,c));
+  draw(0);
+- eglMakeCurrent(d,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);
+- eglDestroyContext(d,c);
+- eglTerminate(d);
++ REQUIRE(eglMakeCurrent(d,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT));
++ REQUIRE(eglDestroyContext(d,c));
++ REQUIRE(eglTerminate(d));
+ #ifndef HOST_CONTROL
+  gbm_device_destroy(g);close(fd);
+ #endif

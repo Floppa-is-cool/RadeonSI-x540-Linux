@@ -1,0 +1,84 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Run inside the target chroot. State is local to this copy of the test kit.
+set -eu
+umask 077
+cd "$(dirname "$0")"
+base=$(pwd -P)
+export PATH=/usr/bin:/bin LC_ALL=C
+unset LD_LIBRARY_PATH LD_PRELOAD
+mode=${1:-info}
+case "$mode" in info|buffers|frames) ;; *) echo 'Usage: ./validate info|buffers|frames' >&2; exit 2;; esac
+mkdir -p logs
+exec 8>logs/.lock
+flock -n 8 || { echo "A test is already running. No retry." >&2; exit 75; }
+node=${X540_NODE:-/dev/dri/renderD128}
+export X540_NODE="$node"
+case "${X540_MODEL:-}" in SM-X520) ;; *) echo 'Set X540_MODEL from Android ro.product.model' >&2; exit 2;; esac
+case "$node" in /dev/dri/renderD[0-9][0-9][0-9]) ;; *) echo 'Invalid render node path' >&2; exit 2;; esac
+die(){ printf '%s\n' "$*" >&2; exit 2; }
+[ "$(cat /sys/fs/selinux/enforce)" = 1 ] || die 'SELinux must be Enforcing and visible in the chroot'
+[ "$(uname -m)" = aarch64 ] || die 'ARM64 chroot required'
+[ -r /proc/sys/kernel/random/boot_id ] || die 'Mount proc in the disposable chroot'
+[ -c "$node" ] || { ls -l /dev/dri >&2 || :; die "Missing $node"; }
+(cd x540 && sha256sum --quiet -c SHA256SUMS)
+boot=$(cat /proc/sys/kernel/random/boot_id)
+# Never export the boot identifier itself.
+identity=$(printf '%s\n' "$boot" "$node" "$(stat -Lc '%t:%T' "$node")" "$(sha256sum x540/SHA256SUMS)"|sha256sum)
+if [ -e .session ]; then
+ [ "$(cat .session)" = "$identity" ] || die 'Boot, driver or render node changed. Preserve these logs and start a fresh kit.'
+else
+ [ "$mode" = info ] || die 'Run info first'
+ printf '%s\n' "$identity" >.session
+ {
+  echo "model=$X540_MODEL SELinux=Enforcing"
+  date -u; uname -srm; getconf GNU_LIBC_VERSION; getconf PAGESIZE
+  cat /etc/os-release
+  cat x540/.x540-id
+  sha256sum x540/SHA256SUMS
+  id
+  ls -l "$node"
+  readlink -f "/sys/class/drm/${node##*/}/device/driver" || :
+ } > logs/environment.txt 2>&1
+fi
+for stage in info buffers frames; do
+ if [ -e "logs/$stage.start" ]; then
+  [ -f "logs/$stage.exit" ] || die "Interrupted $stage. No retry. Collect logs."
+  rc=$(cat "logs/$stage.exit")
+  [ "$rc" = 0 ] || { echo "Previous $stage failure ($rc). No retry." >&2; exit "$rc"; }
+  if [ "$mode" = "$stage" ]; then echo "$stage already passed. No repeat."; exit 0; fi
+  continue
+ fi
+ case "$mode" in "$stage") ;; *) die "Missing prerequisite: $stage";; esac
+ case "$stage" in info|buffers) limit=30;; *) limit=45;; esac
+ echo "START $stage"
+ date -u >"logs/$stage.start"
+ sync -f logs
+ # Stream progress to ADB even if the kernel blocks a later ioctl.
+ (
+  rc=0
+  timeout --verbose -k 5s "${limit}s" /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$base" X540_NODE="$node" "$base/probe" "$stage" || rc=$?
+  printf '%s\n' "$rc" >"logs/$stage.process-exit"
+ ) 2>&1 | tee "logs/$stage.log"
+ rc=$(cat "logs/$stage.process-exit")
+ # A return code alone cannot establish that the expected checks ran.
+ if [ "$rc" = 0 ]; then
+  log=logs/$stage.log
+  case "$stage" in
+   info)
+    grep -Fxq 'INFO queries complete' "$log" && grep -Fxq 'ELIGIBILITY failures=0' "$log" ||
+      { echo "Info collected. Hardware stage blocked."; rc=65; };;
+   buffers)
+    grep -Fxq 'PASS GFX COPY_DATA fence and guarded readback' "$log" || rc=65
+    grep -Fq 'OK amdgpu_device_deinitialize(dev)' "$log" || rc=65
+    if [ "$stage" = buffers ]; then grep -Fq 'OK amdgpu_cs_ctx_free(ctx)' "$log" || rc=65; fi;;
+   frames) awk -f check.awk "$log" || rc=65;;
+  esac
+ fi
+ printf '%s\n' "$rc" >"logs/$stage.exit"
+ printf '%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$stage" "$rc" >>logs/results.tsv
+ sync -f logs
+ echo "END $stage exit=$rc"
+ [ "$rc" = 0 ] || exit "$rc"
+ exit 0
+done

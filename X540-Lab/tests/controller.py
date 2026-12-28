@@ -52,26 +52,26 @@ public final class Check {
  static void run(Session s,String stage)throws Exception {
   CountDownLatch latch=new CountDownLatch(1);
   s.listener=()->{if(!s.busy)latch.countDown();};
-  s.start(stage,128,0);
+  s.start(stage,128);
   require(latch.await(20,TimeUnit.SECONDS));
  }
  public static void main(String[] args)throws Exception{
   Context ctx=new Context();
   Session s=Session.get(ctx);
-  s.start("buffers",128,0);require(!s.busy && !s.exists());
+  s.start("buffers",128);require(!s.busy && !s.exists());
   run(s,"info");
   require(s.exists() && s.passed()==1 && !s.blocked());
   run(s,"buffers");require(s.passed()==2);
-  run(s,"offscreen");require(s.blocked() && s.passed()==2);
-  s.start("x11",128,0);require(!s.busy);
-  s.start("offscreen",128,0);require(!s.busy);
+  run(s,"frames");require(s.blocked() && s.passed()==2);
+  s.start("x11",128);require(!s.busy);
+  s.start("frames",128);require(!s.busy);
   run(s,"logs");require(s.blocked() && s.recent().contains("fixture-device-log"));
   CountDownLatch export=new CountDownLatch(1);
   s.save(null,msg->export.countDown());
   require(export.await(5,TimeUnit.SECONDS));
   require(Files.readString(Path.of("export.txt")).contains("Root exit=124"));
   run(s,"cleanup");require(!s.exists() && s.passed()==0 && s.hasLog());
-  require(Files.readAllLines(Path.of("calls")).equals(java.util.List.of("info","buffers","offscreen","logs","cleanup")));
+  require(Files.readAllLines(Path.of("calls")).equals(java.util.List.of("info","buffers","frames","logs","cleanup")));
   System.out.println("PASS JVM controller, full binary pipe, failure lockout, no retries, recovery, export and cleanup");
   System.exit(0);
  }
@@ -95,7 +95,7 @@ if stage=='info':
  assert len(data)>38000000
  assert hashlib.sha256(data).hexdigest() in sys.argv[2]
 else:assert not data
-if stage=='offscreen':print('STOP simulated timeout');sys.exit(124)
+if stage=='frames':print('STOP simulated timeout');sys.exit(124)
 if stage=='logs':print('fixture-device-log');print('LOGS end')
 elif stage=='cleanup':print('CLEAN done')
 else:print('END '+stage+' exit=0');print('CHECKED '+stage)

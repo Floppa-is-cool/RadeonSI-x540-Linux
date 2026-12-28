@@ -1,0 +1,19 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Only unpack pinned packages. No Mesa recompile or system installation.
+set -euo pipefail
+K=$(cd "$(dirname "$0")/../exp1.1/noble-kit" && pwd)
+mkdir -p "${1:?new cross directory}"
+cd "$1"
+test ! -e host && test ! -e sys || { echo "Use a fresh directory" >&2; exit 1; }
+mkdir -p debs
+cp "$K/env" .
+awk '!($1=="amd64" && $2 ~ /^(libc6|libc6-dev|linux-libc-dev)-arm64-cross$/) && !($1=="arm64" && $2 ~ /^(libc6|libc6-dev|linux-libc-dev|libc-dev-bin)$/)' "$K/packages.lock" >packages.lock
+python3 "$K/fetch.py"
+while read -r n v hash path; do
+ file=debs/$n.deb
+ if ! test -s "$file"; then curl -fsSL "https://ports.ubuntu.com/ubuntu-ports/$path" -o "$file"; fi
+ echo "$hash  $file"|sha256sum -c
+ dpkg-deb -x "$file" sys
+done < "$K/noble.lock"
+test -e sys/lib || ln -s usr/lib sys/lib

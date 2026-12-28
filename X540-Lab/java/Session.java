@@ -29,7 +29,6 @@ final class Session {
     Runnable listener;
     boolean busy;
     String action="";
-    byte[] cookie;
     private boolean updatePosted;
 
     private Session(Context c) {
@@ -47,7 +46,6 @@ final class Session {
     String id(){return prefs.getString("id","");}
     boolean exists(){return !id().isEmpty();}
     int node(){return prefs.getInt("node",128);}
-    int[] preview;
     int passed(){return prefs.getInt("passed",0);}
     boolean blocked(){return prefs.getBoolean("stop",false);}
     boolean hasLog(){return log.length()>0;}
@@ -87,13 +85,12 @@ final class Session {
             copy(in,b);return b.toString("UTF-8");
         }
     }
-    void start(String name,int number,int display){
+    void start(String name,int number){
         if(busy || !LabProtocol.allowed(name,passed(),blocked(),exists()))return;
         final boolean aux=name.equals("logs")||name.equals("cleanup");
-        final byte[] auth=name.equals("x11")?cookie:null;
         final String sid=exists()?id():UUID.randomUUID().toString().replace("-","");
         final int chosen=exists()?node():number;
-        String args=LabProtocol.command("",name,sid,chosen,display,auth!=null);
+        String args=LabProtocol.command("",name,sid,chosen);
         if(!aux){
             // Commit a stop record BEFORE asking su. Only a verified success clears it.
             if(!prefs.edit().putString("id",sid).putInt("node",chosen).putBoolean("stop",true)
@@ -101,29 +98,24 @@ final class Session {
                 throw new IllegalStateException("Could not save start marker");
             }
         }
-        busy=true; action=name; cookie=null; refresh();
+        busy=true; action=name; refresh();
         worker.execute(()->{
             LabProtocol.Result result=new LabProtocol.Result(name);
             int code=-1;
             try{
-                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 6 =====");
+                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 7 =====");
                 write(Build.MODEL+"  "+Build.DISPLAY+"  renderD"+chosen);
-                if(name.equals("x11"))write("Local display :"+display);
                 write("Requesting temporary root");
-                code=run(args+script(),result,auth);
+                code=run(args+script(),result);
                 write("Root exit="+code+"   evidence="+result.checked);
             }catch(Exception e){
                 code=-1;
                 try{write("STOP "+e.getClass().getSimpleName()+" "+e.getMessage());}catch(IOException ignored){}
-            }finally{
-                if(auth!=null)java.util.Arrays.fill(auth,(byte)0);
             }
             final int rc=code;
             ui.post(()->{
                 boolean ok=result.ok(rc);
                 SharedPreferences.Editor edit=prefs.edit();
-                if(ok && name.equals("bridge"))preview=result.preview;
-                if(ok && name.equals("cleanup"))preview=null;
                 if(!aux && ok){
                     edit.putInt("passed",passed()+1).putBoolean("stop",false);
                 }
@@ -135,10 +127,7 @@ final class Session {
                 else if(name.equals("logs"))message="Device logs appended. Export the transcript.";
                 else if(name.equals("info"))message="Device info passed. Review the log before continuing.";
                 else if(name.equals("buffers"))message="Buffers passed. GPU drawing is still untested.";
-                else if(name.equals("offscreen"))message="Upload, clear and draw passed. Review before worker testing.";
-                else if(name.equals("threads"))message="Worker upload passed. Test the private display next.";
-                else if(name.equals("bridge"))message="Frame verified. Look for red and green above magenta and cyan. Save logs here. Skip external GLX unless configured.";
-                else message="GLX swap and X11 window pixels passed.";
+                else message="Eight frames passed. All 32,768 draw pixels matched. Export the log.";
                 if(!edit.putString("status",message).commit()){
                     prefs.edit().putBoolean("stop",true).putString("status","Cannot save results. Stop testing.").apply();
                 }
@@ -147,14 +136,14 @@ final class Session {
         });
     }
 
-    private int run(String cmd,LabProtocol.Result result,byte[] cookieBytes)throws Exception {
+    private int run(String cmd,LabProtocol.Result result)throws Exception {
         Process process=new ProcessBuilder("su","-c",cmd).redirectErrorStream(true).start();
         ExecutorService pipes=Executors.newFixedThreadPool(2);
         try{
             Future<Void> reader=pipes.submit(()->{
                 try(BufferedReader in=new BufferedReader(new InputStreamReader(process.getInputStream(),StandardCharsets.UTF_8))){
                     for(String line;(line=in.readLine())!=null;){
-                        if(!line.startsWith("FRAME "))write(line);
+                        write(line);
                         result.line(line);
                     }
                 }
@@ -164,7 +153,7 @@ final class Session {
                 try(OutputStream out=process.getOutputStream()){
                     if(result.stage.equals("info")){
                         try(InputStream in=app.getAssets().open("bundle.tar")){copy(in,out);}
-                    }else if(cookieBytes!=null) out.write(cookieBytes);
+                    }
                 }
                 return null;
             });
