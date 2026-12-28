@@ -1,0 +1,17 @@
+PASS stage order, persisted stops, root input validation, evidence and exit gates
+PASS APK dex, assembly, pinned ARM64 archive digests
+PASS root, model, enforcing and missing-device guards
+PASS damaged stdin refused before extraction
+PASS namespace failure before chroot, saved mount log, no GPU access
+PASS verified extraction, namespace preconditions, all four simulated stages, log recovery and cookie removal
+PASS busy cleanup refusal, reboot gate and scoped deletion
+PASS JVM controller, full binary pipe, failure lockout, no retries, recovery, export and cleanup
+PASS all mount calls including optional X11 and cookie
+STOP bind proc errno=16 (Device or resource busy)
+STOP read-only bind remount proc errno=16 (Device or resource busy)
+STOP bind sys errno=16 (Device or resource busy)
+STOP read-only bind remount sys/fs/selinux errno=16 (Device or resource busy)
+STOP tmpfs dev/shm errno=16 (Device or resource busy)
+STOP bind dev/dri/renderD128 errno=16 (Device or resource busy)
+STOP read-only bind remount tmp/x540.auth errno=16 (Device or resource busy)
+STOP read-only check proc errno=30 (Read-only file system)

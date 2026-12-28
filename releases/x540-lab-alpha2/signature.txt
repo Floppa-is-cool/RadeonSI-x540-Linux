@@ -1,0 +1,17 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): false
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=X540 Lab private alpha
+Signer #1 certificate SHA-256 digest: 624c9ec013a1d7dca6334d9b6b53b2b57e6a65f68e73ea2b9e9c7df26085d704
+Signer #1 certificate SHA-1 digest: 73577289cc69e1dec72b9e0f6fb8a6d0ded7deb4
+Signer #1 certificate MD5 digest: c24d181a2f8078cf2817c527552c7927
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 3072
+Signer #1 public key SHA-256 digest: c758c88d1a68708554b61b4666db55e8af0cb768671da7e84126e72e3ce57312
+Signer #1 public key SHA-1 digest: 4b2fc16b17816742db5a1674af8e8646e54f85ed
+Signer #1 public key MD5 digest: 6de66ee037d9961eea1d4366d8596dd6

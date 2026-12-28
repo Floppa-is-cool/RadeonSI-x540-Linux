@@ -1,0 +1,463 @@
+diff --git a/.gitignore b/.gitignore
+index 4dc6566..f012b1d 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -8,3 +8,4 @@
+ /validation/testkit/.tablet-session
+ /validation/testkit/x540-logs.txt
+ /validation/testkit/provider
++/validation/testkit/mount-private
+diff --git a/android/AndroidManifest.xml b/android/AndroidManifest.xml
+index be70ab6..e608da7 100644
+--- a/android/AndroidManifest.xml
++++ b/android/AndroidManifest.xml
+@@ -1,5 +1,5 @@
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+-    package="org.onelinux.x540lab" android:versionCode="1" android:versionName="1.0-alpha1">
++    package="org.onelinux.x540lab" android:versionCode="2" android:versionName="1.0-alpha2">
+     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
+     <application android:allowBackup="false" android:debuggable="false" android:usesCleartextTraffic="false"
+         android:icon="@drawable/chip" android:label="X540 Lab" android:theme="@style/Lab">
+diff --git a/android/README.md b/android/README.md
+index 91cbff7..6d04f68 100644
+--- a/android/README.md
++++ b/android/README.md
+@@ -1,11 +1,17 @@
+-# X540 Lab · Android alpha 1
++# X540 Lab · Android alpha 2
+ 
+ A standalone, offline companion for the native RadeonSI exp1.1 driver. Package ID `org.onelinux.x540lab`. The app includes the ARM64 Ubuntu Base filesystem and the exact X540 validation payload. It does not install a desktop, alter OneLinux-FE, acquire root, change SELinux, set GPU clocks, modify Android drivers or flash any partitions.
+ 
++## Updating after an Alpha 1 mount failure
++
++If Alpha 1 stopped with “Device or resource busy” on proc before START info, install Alpha 2 over it. Keep the saved transcript. Use **Remove test environment** while idle to clear the failed Alpha 1 session, then run **Run device info** once. Export the new log and stop there. This advice applies to the setup failure only. Never repeat a GPU hang.
++
++Alpha 2 keeps the original exp1.1 driver and adds an ARM64 helper that calls the kernel directly for private mounts, checks each read-only bind and reports the operation and errno. The app records the kernel driver links for available render nodes when readable. This version has passed offline tests only.
++
+ ## On the Galaxy Tab S10 FE
+ 
+ 1. Save your work. A GPU fault can freeze Android. Keep at least 500 MiB free. Use an SM-X520 with SELinux Enforcing and your existing temporary root method. It must support an Android app launching `su -c` with binary stdin. An ADB-only root shell is insufficient.
+-2. Verify the SHA-256 digest of X540-Lab-alpha1.apk, install it and open **X540 Lab**. It is privately signed. The app requests no Android manifest permissions. There is no network connection, background service or boot receiver. Do not turn off security protections if installation or device access is blocked.
++2. Verify the SHA-256 digest of X540-Lab-alpha2.apk, install it and open **X540 Lab**. It is privately signed. The app requests no Android manifest permissions. There is no network connection, background service or boot receiver. Do not turn off security protections if installation or device access is blocked.
+ 3. Leave **Options** at renderD128 unless you know SGPU is on a different node. Tap **Run device info**, then **Continue**. Grant temporary root for this operation. Keep the app in the foreground. The first run unpacks a private environment under /data/local/tmp/x540-app- followed by a random session identifier. It launches a real chroot in an isolated mount namespace. Only the identity stage runs.
+ 4. Tap **Export log** and choose a file in local storage. Send x540-logs.txt for review first. It includes the device model, firmware, kernel, DRM details and results. Check for personal information before sharing. All output is kept locally until you explicitly export it.
+ 5. After reviewing successful info results, use **Test buffers** to test binary sync objects, an AMDGPU context, GTT, both VA ioctl forms and PRIME sharing. This stage does not submit a draw.
+@@ -22,7 +28,7 @@ The ARM64 runner limits info and buffers to 30 seconds each and drawing stages t
+ 
+ ## Scope of verification
+ 
+-Built and signed with Android SDK 35. Verified APK contents, signature, ZIP alignment, the embedded exp1.1 manifest and Ubuntu archive. Host-side tests exercised the actual Java session class with a simulated su process and storage, real archive extraction, the runner with simulated probes, identity checks, failure lockout and cleanup. No Android device or emulator ran the APK. No live root, namespace, Samsung firmware, GPU, GLX or screen result is claimed.
++Built and signed with Android SDK 35. Verified APK contents, signature, ZIP alignment, the embedded exp1.1 manifest and Ubuntu archive. Host-side tests exercised the actual Java session class with a simulated su process and storage, real archive extraction, the runner with simulated probes, identity checks, failure lockout and cleanup. No Android device or emulator ran Alpha 2. No live root, namespace, Samsung firmware, GPU, GLX or screen result is claimed.
+ 
+ The A56 SM-A566 family is also accepted for a separate experiment. It must pass the same strict raw revision gates. Never transfer results between models or firmware versions. The driver uses a speculative Rembrandt layout, Xclipse packet translation and GFX11 shader profile.
+ 
+@@ -33,7 +39,7 @@ Use Linux with JDK 21, Python 3.11+, openssl, zip, Android platform 35 revision
+ The source ZIP includes inputs/X540-validation-alpha.zip. Obtain Canonical's [Ubuntu Base 24.04.5 ARM64](https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz) in inputs/ or extract that exact base from the verified APK. To reuse the APK, place it next to this README and run
+ 
+ ```sh
+-python3 unpack-input.py X540-Lab-alpha1.apk
++python3 unpack-input.py X540-Lab-alpha2.apk
+ ```
+ 
+ From the source folder run
+@@ -43,6 +49,8 @@ From the source folder run
+ ./test
+ ```
+ 
+-Alternatively pass the Ubuntu Base archive and the original X540-validation-alpha.zip as arguments to build-apk. inputs.py checks the embedded hashes. The output is build/X540-Lab-alpha1.apk. A new private signing key and password are generated under build/ unless LAB_KEYSTORE and LAB_PASSWORD are set. Keep both private. Own-key builds cannot update the supplied APK in place. Clean up the old session and save logs first. The original signing key is excluded from sources.
++Alternatively pass the Ubuntu Base archive and the updated X540-validation-alpha.zip from this source ZIP as arguments to build-apk. inputs.py checks the embedded hashes. The output is build/X540-Lab-alpha2.apk. A new private signing key and password are generated under build/ unless LAB_KEYSTORE and LAB_PASSWORD are set. Keep both private. Own-key builds cannot update the supplied APK in place. Clean up the old session and save logs first. The original signing key is excluded from sources.
++
++The validation/ directory in the source ZIP contains the helper and runner sources. From a completed driver tree, apply the included Alpha 2 changes to the Alpha 1 source and run bash validation/package-kit out. The Android build uses the pinned ZIP provided in inputs/. For an independent mount test use bash validation/test-mount out /path/to/ubuntu-base with the cross-build and the extracted Ubuntu image. The test substitutes mount results inside QEMU and never mounts anything.
+ 
+-The Android app is MIT licensed. See LICENSE and SOURCES.md for the driver and component credits. The package carries the original validation payload including its Mesa, JimVulkan and runtime notices under x540/notices and x540/. Ubuntu Base is an unmodified Canonical archive with separate per-package licenses in usr/share/doc and usr/share/common-licenses. Ubuntu source packages are available from https://launchpad.net/ubuntu and https://ports.ubuntu.com/ubuntu-ports/. This is a private test build. Review corresponding-source obligations before any public redistribution.
++The Android app is MIT licensed. See LICENSE and SOURCES.md for the driver and component credits. The package carries the updated validation payload including its Mesa, JimVulkan and runtime notices under x540/notices and x540/. Ubuntu Base is an unmodified Canonical archive with separate per-package licenses in usr/share/doc and usr/share/common-licenses. Ubuntu source packages are available from https://launchpad.net/ubuntu and https://ports.ubuntu.com/ubuntu-ports/. This is a private test build. Review corresponding-source obligations before any public redistribution.
+diff --git a/android/build-apk b/android/build-apk
+index 3cec9cb..b1e4f73 100755
+--- a/android/build-apk
++++ b/android/build-apk
+@@ -26,7 +26,7 @@ if [ ! -f "$keystore" ];then
+  keytool -genkeypair -keystore "$keystore" -storepass:env LAB_PASSWORD -alias lab -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=X540 Lab private alpha'
+ fi
+ if [ -z "${LAB_PASSWORD:-}" ];then export LAB_PASSWORD=$(cat build/local.password);fi
+-apk=build/X540-Lab-alpha1.apk
++apk=build/X540-Lab-alpha2.apk
+ "$tools/apksigner" sign --ks "$keystore" --ks-pass env:LAB_PASSWORD --v4-signing-enabled false --out "$apk" "$work/aligned.apk"
+ "$tools/apksigner" verify --verbose --print-certs "$apk"
+ "$tools/zipalign" -c -p 4 "$apk"
+diff --git a/android/inputs.py b/android/inputs.py
+index 0db1062..0f67c8a 100644
+--- a/android/inputs.py
++++ b/android/inputs.py
+@@ -10,11 +10,12 @@ with zipfile.ZipFile(sys.argv[2]) as kit:
+     payload=kit.read('payload.tar.gz')
+ vals={'BASE':sha(base),'PAYLOAD':sha(payload)}
+ assert vals['BASE']=='a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2'
+-assert vals['PAYLOAD']=='685f59a11093901e23dc190d17d18a5b77a3c81aa64e16ccf15e43309dde4335'
++assert vals['PAYLOAD']=='0e7dea1bcaf70cb6153077d92ed14bd23ba228b766c7e820aa4c4ae43a9b988b'
+ with tarfile.open(fileobj=io.BytesIO(payload),mode='r:gz') as kit:
++    vals['HELPER']=sha(kit.extractfile('mount-private').read())
+     vals['INSIDE']=sha(kit.extractfile('android.sh').read())
+     vals['MANIFEST']=sha(kit.extractfile('x540/SHA256SUMS').read())
+-assert vals['INSIDE']=='fae0cb10850e9d84612d7425768c75eaacce3222a294de8482f07ca56d8726a4'
++assert vals['INSIDE']=='8abeccfd5763672c432a7c091c4a35f59b9048adecc1ac54e7f13b7aee554c76'
+ assert vals['MANIFEST']=='dd1167e10f30af058f0eaca8c39d53eca51f739974a3c2653c6ab2d08cc58c21'
+ with tarfile.open(dest/'bundle.tar','w',format=tarfile.USTAR_FORMAT) as tar:
+     for name,data in [('base.gz',base),('payload.gz',payload)]:
+diff --git a/android/java/MainActivity.java b/android/java/MainActivity.java
+index 93755df..5ced85c 100644
+--- a/android/java/MainActivity.java
++++ b/android/java/MainActivity.java
+@@ -91,7 +91,7 @@ public final class MainActivity extends Activity {
+         add(head,chip,dp(46),dp(46),0,0);
+         LinearLayout name=box(1);name.setPadding(dp(13),0,0,0);
+         put(name,text("X540 Lab",25,INK,true),0);put(name,text("RadeonSI  /  exp1.1",13,MUTED,false),0);
+-        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  01",GOLD,0xff392f26),WRAP,WRAP,0,0);
++        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  02",GOLD,0xff392f26),WRAP,WRAP,0,0);
+         put(main,head,0);
+         LinearLayout hw=box(0);
+         device=text("",14,INK,true);add(hw,device,0,WRAP,0,1);
+diff --git a/android/java/Session.java b/android/java/Session.java
+index eb84504..2c078cc 100644
+--- a/android/java/Session.java
++++ b/android/java/Session.java
+@@ -105,7 +105,7 @@ final class Session {
+             LabProtocol.Result result=new LabProtocol.Result(name);
+             int code=-1;
+             try{
+-                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 1 =====");
++                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 2 =====");
+                 write(Build.MODEL+"  "+Build.DISPLAY+"  renderD"+chosen);
+                 if(name.equals("x11"))write("Local display :"+display);
+                 write("Requesting temporary root");
+diff --git a/android/root.sh b/android/root.sh
+index a481c3f..9418dba 100644
+--- a/android/root.sh
++++ b/android/root.sh
+@@ -103,11 +103,17 @@ if [ "$stage" = info ]; then
+   done
+   getenforce
+   ls -lZ /dev/dri || :
++  for entry in /sys/class/drm/renderD*/device; do
++   [ -d "$entry" ] || continue
++   echo "$entry driver=$(readlink "$entry/driver" || :)"
++   grep '^DRIVER=' "$entry/uevent" || :
++  done
+  } > "$t/logs/android.txt" 2>&1
+  cat "$t/logs/android.txt"
+  echo ready >.ready
+ fi
+ echo '@INSIDE@  root/opt/x540-test/android.sh' | sha256sum -c -
++echo '@HELPER@  root/opt/x540-test/mount-private' | sha256sum -c -
+ echo '@MANIFEST@  root/opt/x540-test/x540/SHA256SUMS' | sha256sum -c -
+ auth=''
+ socket=''
+diff --git a/android/tests/simulate.py b/android/tests/simulate.py
+index daf043d..74a390a 100644
+--- a/android/tests/simulate.py
++++ b/android/tests/simulate.py
+@@ -4,7 +4,7 @@ import os,subprocess,tempfile,hashlib,tarfile,io,zipfile,shlex
+ from pathlib import Path
+ assert os.geteuid()!=0,'Run host tests without root'
+ build=Path('build')
+-apk=zipfile.ZipFile(build/'X540-Lab-alpha1.apk')
++apk=zipfile.ZipFile(build/'X540-Lab-alpha2.apk')
+ bundle=apk.read('assets/bundle.tar')
+ shell=apk.read('assets/root.sh').decode()
+ assert shell==(build/'assets/root.sh').read_text() and '@BUNDLE@' not in shell
+@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory() as work:
+     enforced=w/'enforcing'
+     enforced.write_text('1')
+     (w/'outside').write_text('preserve')
+-    def simulate(stage,rc,stdin=b'',policy='Enforcing',model='SM-X520',uid='0',device=True):
++    def simulate(stage,rc,stdin=b'',policy='Enforcing',model='SM-X520',uid='0',device=True,mount_rc=0):
+         cmd=(build/'test'/stage).read_text()
+         assert cmd.endswith(shell)
+         subprocess.run(['sh','-n'],input=cmd.encode(),check=True)
+@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory() as work:
+         assert cmd.count(boundary)==1
+         cmd=cmd.replace(boundary,'python3 '+shlex.quote(str(Path('tests/stub.py').resolve())))
+         assert '/system/bin/sh' not in cmd and '/data/local/tmp' not in cmd
+-        res=subprocess.run(['sh','-c',cmd],input=stdin,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=40)
++        res=subprocess.run(['sh','-c',cmd],input=stdin,env=dict(os.environ,MOCK_MOUNT_RC=str(mount_rc)),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=40)
+         text=res.stdout.decode()
+         assert res.returncode==rc,(stage,res.returncode,rc,text[-1100:])
+         return text
+@@ -54,6 +54,11 @@ with tempfile.TemporaryDirectory() as work:
+     assert not (tree/'root').exists()
+     assert 'CLEAN done' in simulate('cleanup',0)
+     print('PASS damaged stdin refused before extraction')
++    failed=simulate('info',74,bundle,mount_rc=74)
++    assert 'fixture-mount' in failed and 'BEGIN chroot' not in failed and 'START info' not in failed
++    assert 'info.mount' in simulate('logs',0) and not (kit/'logs/info.start').exists()
++    assert 'CLEAN done' in simulate('cleanup',0)
++    print('PASS namespace failure before chroot, saved mount log, no GPU access')
+     result=simulate('info',0,bundle)
+     assert 'CHECKED info' in result and 'END info exit=0' in result
+     assert (tree/'root/usr/bin/unshare').is_file()
+diff --git a/android/tests/stub.py b/android/tests/stub.py
+index 2de8f69..8ecfdde 100644
+--- a/android/tests/stub.py
++++ b/android/tests/stub.py
+@@ -6,13 +6,19 @@ kit=root/'root/opt/x540-test'
+ assert os.geteuid()!=0 and root.name=='x540-app-0123456789abcdef0123456789abcdef'
+ assert os.environ['action']=='inside'
+ inside=(kit/'android.sh').read_text()
+-assert 'mount -o bind /proc' in inside
+-inside=inside.split('mount -o bind /proc')[0]
++assert 'mount -o' not in inside
++assert '"$t/mount-private"' in inside
++inside=inside.split('exec "$lib/ld-linux-aarch64.so.1"')[0]
++helper='"$lib/ld-linux-aarch64.so.1" --library-path "$lib" "$t/mount-private"'
++assert inside.count(helper)==1
++inside=inside.replace(helper, 'mock_mount')
++inside='mock_mount(){ echo fixture-mount; return "${MOCK_MOUNT_RC:-0}"; }\n'+inside
+ inside=inside.replace('$(id -u)','0').replace('$(getprop ro.product.model)','SM-X520').replace('$(getenforce)','Enforcing')
+ inside=inside.replace('= 0:700 ]','= '+str(os.getuid())+':700 ]').replace('/data/local/tmp/',str(root.parent)+'/')
+ inside=inside.replace('/system/bin:/system/xbin:/vendor/bin','/usr/bin:/bin')
+ assert '\nmount ' not in inside
+-subprocess.run(['sh','-c',inside],check=True)
++rc=subprocess.run(['sh','-c',inside]).returncode
++if rc:sys.exit(rc)
+ if os.environ['stage']=='x11':assert (root/'cookie').read_bytes()==b'private-test-cookie'
+ val=(kit/'validate').read_text()
+ val=val.replace('/sys/fs/selinux/enforce',str(root.parent/'enforcing')).replace('= aarch64 ]','= '+os.uname().machine+' ]')
+diff --git a/validation/make-payload b/validation/make-payload
+index 8d866d9..ccb181e 100755
+--- a/validation/make-payload
++++ b/validation/make-payload
+@@ -6,10 +6,11 @@ B=$(realpath "${1:?pass the build directory}")
+ (
+  cd "$B"
+  source ./env
++ aarch64-linux-gnu-gcc-14 --sysroot="$B/sys" -Wall -Wextra -Werror -O2 "$D/../mount-private.c" -o "$D/mount-private"
+  aarch64-linux-gnu-gcc-14 --sysroot="$B/sys" -Wall -Wextra -Werror -O2 "$D/../provider.c" -o "$D/provider" -lxcb-dri3 -lxcb-present -lxcb
+ )
+ root=$(realpath "${2:-$B/pkg/opt}")
+ cd "$D"
+-tar --sort=name --mtime=@0 --owner=0 --group=0 --mode=u+rwX,go+rX,go-w -czf payload.tar.gz -C "$root" x540 -C "$D" validate android.sh probe provider
++tar --sort=name --mtime=@0 --owner=0 --group=0 --mode=u+rwX,go+rX,go-w -czf payload.tar.gz -C "$root" x540 -C "$D" validate android.sh probe provider mount-private
+ sha256sum android.sh payload.tar.gz >checksums.txt
+ echo 'a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2  ubuntu-base-24.04.5-base-arm64.tar.gz' >>checksums.txt
+diff --git a/validation/mock-mount.c b/validation/mock-mount.c
+new file mode 100644
+index 0000000..ccce176
+--- /dev/null
++++ b/validation/mock-mount.c
+@@ -0,0 +1,42 @@
++// SPDX-License-Identifier: MIT
++// Test double loaded only in the unprivileged QEMU test process.
++#define _GNU_SOURCE
++#include <sys/mount.h>
++#include <sys/stat.h>
++#include <sys/statvfs.h>
++#include <errno.h>
++#include <string.h>
++#include <stdlib.h>
++#include <assert.h>
++#include <unistd.h>
++static int ro;
++static int count;
++uid_t geteuid(void){return 0;}
++int access(const char *p, int mode){(void)p;(void)mode;return 0;}
++int stat(const char *p, struct stat *s){
++    memset(s,0,sizeof *s);
++    s->st_ino=strcmp(p,"/")==0?1:2;
++    return 0;
++}
++int lstat(const char *p, struct stat *s){return stat(p,s);}
++int statvfs(const char *p, struct statvfs *s){
++    (void)p;
++    s->f_flag=ST_NOATIME|ST_NODIRATIME;
++    if(ro && !getenv("MOCK_WRITABLE"))s->f_flag|=ST_RDONLY;
++    return 0;
++}
++int mount(const char *src,const char *dst,const char *fs,unsigned long flags,const void *data){
++    assert(dst && *dst && *dst!='/');
++    if(flags&MS_REMOUNT){
++        assert(!src && !fs && !data);
++        assert(flags==(MS_BIND|MS_REMOUNT|MS_RDONLY|MS_NOSUID|MS_NODEV|MS_NOEXEC|MS_NOATIME|MS_NODIRATIME));
++        ro=1;
++    }else if(!strcmp(dst,"dev/shm")){
++        assert(!strcmp(fs,"tmpfs") && flags==(MS_NOSUID|MS_NODEV));
++    }else{
++        assert(src && *src=='/' && flags==MS_BIND && !fs && !data);
++        ro=0;
++    }
++    if(++count==atoi(getenv("MOCK_BUSY"))){errno=EBUSY;return -1;}
++    return 0;
++}
+diff --git a/validation/mount-private.c b/validation/mount-private.c
+new file mode 100644
+index 0000000..5353541
+--- /dev/null
++++ b/validation/mount-private.c
+@@ -0,0 +1,79 @@
++// SPDX-License-Identifier: MIT
++// Called only after unshare --mount --propagation private, before chroot.
++// Use explicit bind and per-mount remount operations. Never remount a superblock.
++#define _GNU_SOURCE
++#include <errno.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/mount.h>
++#include <sys/stat.h>
++#include <sys/statvfs.h>
++#include <unistd.h>
++
++static void fail(const char *op, const char *path)
++{
++   int err = errno;
++   fprintf(stderr, "STOP %s %s errno=%d (%s)\n", op, path, err, strerror(err));
++   exit(74);
++}
++
++static void bind_path(const char *src, const char *dst, int readonly)
++{
++   struct stat original, clone;
++   if (stat(src, &original)) fail("stat source", src);
++   if (lstat(dst, &clone)) fail("stat target", dst);
++   if (S_ISLNK(clone.st_mode)) { errno = ELOOP; fail("target", dst); }
++   printf("BEGIN bind %s\n", dst);
++   if (mount(src, dst, NULL, MS_BIND, NULL)) fail("bind", dst);
++   if (stat(dst, &clone)) fail("verify bind", dst);
++   if (original.st_dev != clone.st_dev || original.st_ino != clone.st_ino) {
++      errno = EXDEV; fail("bind mismatch", dst);
++   }
++   if (readonly) {
++      struct statvfs fs;
++      if (statvfs(dst, &fs)) fail("read mount flags", dst);
++      unsigned long flags = MS_REMOUNT | MS_BIND | MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC;
++      if (fs.f_flag & ST_NOATIME) flags |= MS_NOATIME;
++      if (fs.f_flag & ST_NODIRATIME) flags |= MS_NODIRATIME;
++      if (fs.f_flag & ST_RELATIME) flags |= MS_RELATIME;
++      printf("BEGIN read-only bind remount %s flags=%#lx\n", dst, flags);
++      if (mount(NULL, dst, NULL, flags, NULL)) fail("read-only bind remount", dst);
++      if (statvfs(dst, &fs)) fail("verify mount flags", dst);
++      if (!(fs.f_flag & ST_RDONLY)) { errno = EROFS; fail("read-only check", dst); }
++   }
++   printf("OK %s%s\n", dst, readonly ? " read-only" : "");
++}
++
++int main(int argc, char **argv)
++{
++   setbuf(stdout, NULL);
++   if (argc != 5 || geteuid() != 0) return 77;
++   const char *node = argv[1], *display = argv[2], *socket = argv[3], *auth = argv[4];
++   const char prefix[] = "/dev/dri/renderD";
++   if (strncmp(node, prefix, sizeof(prefix)-1) || strlen(node) != sizeof(prefix)+2 ||
++       strspn(node+sizeof(prefix)-1,"0123456789") != 3) return 2;
++   char target[32];
++   if (*socket) {
++      if (*display != ':' || !display[1] || strlen(display)>4 ||
++          strspn(display+1, "0123456789") != strlen(display+1)) return 2;
++      snprintf(target, sizeof(target), "tmp/.X11-unix/X%s", display+1);
++   }
++   // The current directory must be the private guest root, never Android /.
++   struct stat here, host;
++   if (stat(".", &here) || stat("/", &host) ||
++       (here.st_dev == host.st_dev && here.st_ino == host.st_ino) ||
++       access("opt/x540-test/validate", F_OK) || access("../.active", F_OK)) return 77;
++   bind_path("/proc", "proc", 1);
++   bind_path("/sys", "sys", 1);
++   bind_path("/sys/fs/selinux", "sys/fs/selinux", 1);
++   puts("BEGIN tmpfs dev/shm");
++   if (mount("tmpfs","dev/shm","tmpfs",MS_NOSUID|MS_NODEV,"size=32m,mode=1777"))
++      fail("tmpfs","dev/shm");
++   const char *devices[] = {"/dev/null","/dev/zero","/dev/random","/dev/urandom",node};
++   for (size_t i=0; i<sizeof devices/sizeof devices[0]; i++)
++      bind_path(devices[i],devices[i]+1,0);
++   if (*socket) bind_path(socket, target, 0);
++   if (*auth) bind_path(auth, "tmp/x540.auth", 1);
++   return 0;
++}
+diff --git a/validation/test-mount b/validation/test-mount
+new file mode 100755
+index 0000000..3f2a778
+--- /dev/null
++++ b/validation/test-mount
+@@ -0,0 +1,30 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++# From the driver checkout, pass a completed cross build and an extracted Ubuntu Base directory.
++set -eo pipefail
++D=$(cd "$(dirname "$0")" && pwd)
++B=$(realpath "$1")
++lib=$(realpath "$2")/usr/lib/aarch64-linux-gnu
++cd "$B"
++source ./env
++test "$(id -u)" != 0
++aarch64-linux-gnu-gcc-14 --sysroot="$B/sys" -shared -fPIC -Wall -Wextra -Werror "$D/mock-mount.c" -o "$B/mock-mount.so"
++for scenario in 0 1 2 3 6 7 12 15 writable; do
++ rc=0
++ opts=(-E "MOCK_BUSY=$scenario")
++ if [ "$scenario" = writable ];then opts+=(-E MOCK_WRITABLE=yes);fi
++ qemu-aarch64 "${opts[@]}" "$lib/ld-linux-aarch64.so.1" --library-path "$lib" --preload "$B/mock-mount.so" "$D/testkit/mount-private" /dev/dri/renderD128 :0 /fixture/X0 /fixture/cookie > "mount-$scenario.log" 2>&1 || rc=$?
++ if [ "$scenario" = 0 ];then
++  test "$rc" = 0
++  grep -Fxq 'OK tmp/x540.auth read-only' "mount-$scenario.log"
++  echo "PASS all mount calls including optional X11 and cookie"
++ else
++  test "$rc" = 74
++  case "$scenario" in
++   writable) grep -F 'STOP read-only check proc' "mount-$scenario.log";;
++   1) grep -F 'STOP bind proc errno=16' "mount-$scenario.log";;
++   2) grep -F 'STOP read-only bind remount proc errno=16' "mount-$scenario.log";;
++   *) grep -F 'errno=16' "mount-$scenario.log";;
++  esac
++ fi
++done
+diff --git a/validation/testkit/android.sh b/validation/testkit/android.sh
+index 0b5700a..6617ea5 100644
+--- a/validation/testkit/android.sh
++++ b/validation/testkit/android.sh
+@@ -33,6 +33,11 @@ if [ "$action" = setup ]; then
+   done
+   getenforce || :
+   ls -lZ /dev/dri || :
++  for entry in /sys/class/drm/renderD*/device; do
++   [ -d "$entry" ] || continue
++   echo "$entry driver=$(readlink "$entry/driver" || :)"
++   grep '^DRIVER=' "$entry/uevent" || :
++  done
+  } > "$t/logs/android.txt" 2>&1
+  cat "$t/logs/android.txt"
+  echo ready > "$dir/.ready"
+@@ -70,29 +75,24 @@ if [ "$action" != inside ]; then
+  "$lib/ld-linux-aarch64.so.1" --library-path "$lib" "$r/usr/bin/unshare" --mount --propagation private /system/bin/sh "$t/android.sh"
+  exit $?
+ fi
+-mount -o bind /proc "$r/proc"
+-mount -o remount,bind,ro "$r/proc"
+-mount -o bind /sys "$r/sys"
+-mount -o remount,bind,ro "$r/sys"
+-mount -o bind /sys/fs/selinux "$r/sys/fs/selinux"
+-mount -o remount,bind,ro "$r/sys/fs/selinux"
++# Preparation runs only in the isolated mount namespace.
+ mkdir -p "$r/dev/dri" "$r/dev/shm" "$r/tmp/.X11-unix"
+-mount -t tmpfs -o size=32m,nosuid,nodev tmpfs "$r/dev/shm"
+ for dev in /dev/null /dev/zero /dev/random /dev/urandom "$node"; do
+  touch "$r$dev"
+- mount -o bind "$dev" "$r$dev"
+ done
+ if [ -n "$socket" ]; then
+  [ -S "$socket" ] || { echo 'X socket unavailable'; exit 78; }
+- dest=$r/tmp/.X11-unix/X${display#:}
+- touch "$dest"
+- mount -o bind "$socket" "$dest"
++ touch "$r/tmp/.X11-unix/X${display#:}"
+ fi
+ if [ -n "$auth" ]; then
+  [ -f "$auth" ]
+  touch "$r/tmp/x540.auth"
+- mount -o bind "$auth" "$r/tmp/x540.auth"
+- mount -o remount,bind,ro "$r/tmp/x540.auth"
+ fi
+ lib=$r/usr/lib/aarch64-linux-gnu
++cd "$r"
++rc=0
++"$lib/ld-linux-aarch64.so.1" --library-path "$lib" "$t/mount-private" "$node" "$display" "$socket" "$auth" >"$t/logs/$stage.mount" 2>&1 || rc=$?
++cat "$t/logs/$stage.mount"
++[ "$rc" = 0 ] || exit "$rc"
++echo "BEGIN chroot $stage"
+ exec "$lib/ld-linux-aarch64.so.1" --library-path "$lib" "$r/usr/sbin/chroot" "$r" /usr/bin/env -i PATH=/usr/bin:/bin HOME=/tmp LANG=C DISPLAY="$display" XAUTHORITY=/tmp/x540.auth X540_MODEL="$model" X540_NODE="$node" /bin/sh /opt/x540-test/validate "$stage"
