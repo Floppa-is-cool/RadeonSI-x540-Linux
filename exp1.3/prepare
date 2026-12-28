@@ -1,0 +1,10 @@
+#!/bin/bash
+set -euo pipefail
+D=$(cd "$(dirname "$0")" && pwd)
+B=$(realpath "${1:?new working directory}")
+bash "$D/../exp1.2/prepare" "$B"
+cp "$D"/*.patch "$B/kit/patches/"
+cp "$D/render.c" "$B/kit/tests/"
+sed -i 's/exp1\.2/exp1.3/g' "$B/kit/package" "$B/kit/scripts/remove"
+sed -i 's/Alpha 3/Alpha 4/' "$B/kit/scripts/run"
+cat "$D/README.md" "$D/../exp1.2/README.md" > "$B/kit/REPORT.md"

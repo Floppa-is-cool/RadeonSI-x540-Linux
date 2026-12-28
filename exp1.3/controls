@@ -1,0 +1,20 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -eo pipefail
+cd "$1"
+source ./env
+gcc -DHOST_CONTROL -Wall -Wextra -Werror -I mesa-26.1.0/include -I mesa-26.1.0/src/gbm/main -idirafter sys/usr/include kit/tests/render.c -l:libEGL.so.1 -l:libGL.so.1 -l:libX11.so.6 -o control4
+export LIBGL_ALWAYS_SOFTWARE=1 MESA_SHADER_CACHE_DISABLE=true
+for mode in offscreen threads; do
+ if [ "$mode" = threads ]; then ./control4 offscreen threads; else ./control4 offscreen; fi
+done
+for phase in upload clear draw; do
+ rc=0
+ INJECT="$phase" ./control4 offscreen >"$phase.log" 2>&1 || rc=$?
+ test "$rc" = 1
+ grep -F "FAIL $phase (63,63)" "$phase.log"
+ grep -F "$phase mismatch=1 zero=1" "$phase.log"
+ if [ "$phase" != draw ]; then ! grep -q 'BEGIN glDrawArrays' "$phase.log" || exit 1; fi
+ if [ "$phase" = upload ]; then ! grep -q 'BEGIN clear fence' "$phase.log" || exit 1; fi
+ echo "PASS injected $phase error stopped at first failed phase"
+done

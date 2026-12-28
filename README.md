@@ -1,7 +1,5 @@
 # RadeonSI-x540-Linux
 
-Experimental ARM64 Linux OpenGL for Samsung Xclipse 540. Physical rendering remains unverified.
+[Alpha 4 download and handoff](releases/x540-lab-alpha4/) · [Build guide](X540-Lab/README.md) · [Hardware findings](exp1.3/README.md) · [Alpha 3](releases/x540-lab-alpha3/) · [Deferred RADV control](fallback/)
 
-[Standalone Alpha 3 and checksums](releases/x540-lab-alpha3/) · [Tablet guide and build](X540-Lab/README.md) · [ARIEL changes](exp1.2/README.md) · [RADV control](fallback/) · [Alpha 2](releases/x540-lab-alpha2/)
-
-Start with read-only Device info only. Export the log for review. The buffers stage now submits a command and can hang Android.
+SM-X520 Alpha 3 passed GFX COPY_DATA and guarded readback. The offscreen draw fence completed, but pixel (0,0) was transparent black. Alpha 4 isolates the linear transfer path. Hardware OpenGL correctness remains unverified. Keep the existing desktop defaults.

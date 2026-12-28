@@ -81,6 +81,17 @@ for stage in info buffers offscreen threads x11; do
     grep -Fq 'GLSL 330 compiled and linked' "$log" &&
     grep -Eq '^GL fence result=0x911[ac]$' "$log" &&
     grep -Fxq '4096 pixels correct' "$log" || rc=65
+    if [ "$stage" != x11 ]; then
+     for phase in upload clear draw; do
+      grep -Fxq "PASS $phase 4096 pixels" "$log" || rc=65
+     done
+     for phase in upload clear; do
+      grep -Eq "^$phase fence result=0x911[ac]$" "$log" || rc=65
+     done
+     # Do not accept a fallback to a staging copy as a direct linear pass.
+     [ "$(grep -c '^ARIEL map linear=1 staging=0 stride=.* box=64x64$' "$log" || :)" -ge 3 ] || rc=65
+     if grep -Eq '^ARIEL map (linear=0|linear=1 staging=1)' "$log"; then rc=65; fi
+    fi
     if [ "$stage" = threads ]; then grep -Fxq 'PASS worker UBO and two-axis readback' "$log" || rc=65; fi
     if [ "$stage" = x11 ]; then grep -Fq "DRI3 provider matched $node " "$log" && grep -Fxq 'GLX swap and XGetImage verified' "$log" || rc=65; fi;;
   esac

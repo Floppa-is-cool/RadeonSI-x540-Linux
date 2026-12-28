@@ -105,7 +105,7 @@ final class Session {
             LabProtocol.Result result=new LabProtocol.Result(name);
             int code=-1;
             try{
-                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 3 =====");
+                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 4 =====");
                 write(Build.MODEL+"  "+Build.DISPLAY+"  renderD"+chosen);
                 if(name.equals("x11"))write("Local display :"+display);
                 write("Requesting temporary root");
@@ -132,7 +132,7 @@ final class Session {
                 else if(name.equals("logs"))message="Device logs appended. Export the transcript.";
                 else if(name.equals("info"))message="Device info passed. Review the log before continuing.";
                 else if(name.equals("buffers"))message="Buffers passed. GPU drawing is still untested.";
-                else if(name.equals("offscreen"))message="Shader, fence and 4,096 pixels passed. Review before worker testing.";
+                else if(name.equals("offscreen"))message="Upload, clear and draw passed. Review before worker testing.";
                 else if(name.equals("threads"))message="Worker upload passed. X11 is optional.";
                 else message="GLX swap and X11 window pixels passed.";
                 if(!edit.putString("status",message).commit()){

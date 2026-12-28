@@ -1,0 +1,60 @@
+--- a/src/gallium/drivers/radeonsi/si_get.c
++++ b/src/gallium/drivers/radeonsi/si_get.c
+@@ -1167,6 +1167,7 @@
+       !(sscreen->info.family == CHIP_TAHITI || sscreen->info.family == CHIP_VERDE);
+ 
+    caps->texture_transfer_modes =
++      (sscreen->debug_flags & DBG(NO_TILING)) ? 0 :
+       PIPE_TEXTURE_TRANSFER_BLIT | PIPE_TEXTURE_TRANSFER_COMPUTE;
+ 
+    caps->draw_vertex_state = !(sscreen->debug_flags & DBG(NO_FAST_DISPLAY_LIST));
+--- a/src/gallium/drivers/radeonsi/si_state.c
++++ b/src/gallium/drivers/radeonsi/si_state.c
+@@ -2777,6 +2777,11 @@
+          radeon_set_context_reg(R_028EC0_CB_COLOR0_ATTRIB2 + i * 4, cb_surf.cb_color_attrib2);
+          radeon_set_context_reg(R_028EE0_CB_COLOR0_ATTRIB3 + i * 4, cb_surf.cb_color_attrib3);
+       } else if (sctx->gfx_level == GFX10_3) {
++         if (i == 0 && (sctx->screen->debug_flags & DBG(NO_TILING)))
++            fprintf(stderr, "ARIEL CB0 linear=%d dcc=%d info=%08x attrib=%08x attrib2=%08x attrib3=%08x\n",
++                    tex->surface.is_linear, mutable_cb_state.dcc_enabled,
++                    cb_surf.cb_color_info, cb_surf.cb_color_attrib,
++                    cb_surf.cb_color_attrib2, cb_surf.cb_color_attrib3);
+          /* Xclipse 530 (TITAN): the per-MRT block is 9 dwords and CB_COLORi_INFO lives in its own
+           * array, so GFX10's run would land on the wrong registers. Each one goes out on its own
+           * through the map. */
+--- a/src/gallium/drivers/radeonsi/si_texture.c
++++ b/src/gallium/drivers/radeonsi/si_texture.c
+@@ -2168,6 +2168,20 @@
+       }
+    }
+ 
++   /* Alpha 4: isolate 64x64 color reads from GPU staging and detiling.
++    * Keep the normal synchronized winsys map and the real resource stride. */
++   const bool lab_read = (sctx->screen->debug_flags & DBG(NO_TILING)) &&
++      (usage & PIPE_MAP_READ) && !(usage & PIPE_MAP_WRITE) &&
++      texture->width0 == 64 && texture->height0 == 64 &&
++      texture->nr_samples <= 1 && texture->target == PIPE_TEXTURE_2D &&
++      !tex->is_depth && !(tex->buffer.flags & (RADEON_FLAG_ENCRYPTED | RADEON_FLAG_SPARSE)) &&
++      util_format_get_blocksize(texture->format) == 4 &&
++      !util_format_is_compressed(texture->format);
++   if (lab_read && tex->surface.is_linear) {
++      use_staging_texture = false;
++      usage &= ~PIPE_MAP_UNSYNCHRONIZED;
++   }
++
+    trans = CALLOC_STRUCT(si_transfer);
+    if (!trans)
+       return NULL;
+@@ -2226,6 +2240,12 @@
+    if (!(map = si_buffer_map(sctx, buf, usage)))
+       goto fail_trans;
+ 
++   if (lab_read) {
++      __asm__ volatile("dmb osh" ::: "memory");
++      fprintf(stderr, "ARIEL map linear=%d staging=%d stride=%u format=%s box=%dx%d\n",
++              tex->surface.is_linear, use_staging_texture, trans->b.b.stride,
++              util_format_name(texture->format), box->width, box->height);
++   }
+    *ptransfer = &trans->b.b;
+    return map + offset;
+ 

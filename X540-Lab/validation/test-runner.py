@@ -16,6 +16,12 @@ echo 'OK amdgpu_device_deinitialize(dev)'
 echo 'OK amdgpu_cs_ctx_free(ctx)'
 echo 'GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49, simulated)'
 echo 'GLSL 330 compiled and linked'
+echo 'upload fence result=0x911c'
+echo 'clear fence result=0x911a'
+echo 'PASS upload 4096 pixels'
+echo 'PASS clear 4096 pixels'
+echo 'PASS draw 4096 pixels'
+for i in 1 2 3; do echo 'ARIEL map linear=1 staging=0 stride=256 format=mock box=64x64'; done
 echo 'GL fence result=0x911c'
 echo '4096 pixels correct'
 echo "DRI3 provider matched $X540_NODE (mock)"
@@ -63,3 +69,13 @@ with tempfile.TemporaryDirectory() as d:
  p=Path(d); prepare(p); (p/'enforcing').write_text('0')
  run(p,'info',2,[])
  print('PASS permissive SELinux refused before opening device')
+for line in ('PASS clear 4096 pixels','ARIEL map linear=1 staging=0','upload fence result=0x911c'):
+ with tempfile.TemporaryDirectory() as d:
+  p=Path(d);prepare(p)
+  f=p/'probe'
+  f.write_text(f.read_text().replace(line,'missing'))
+  (p/'x540/SHA256SUMS').write_text(hashlib.sha256(f.read_bytes()).hexdigest()+'  ../probe\n')
+  for i,s in enumerate(stages[:2]):run(p,s,0,stages[:i+1])
+  run(p,'offscreen',65,stages[:3])
+  run(p,'threads',65,stages[:3])
+  print('PASS rejected missing evidence',line)
