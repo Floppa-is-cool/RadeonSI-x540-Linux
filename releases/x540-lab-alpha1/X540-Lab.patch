@@ -1,0 +1,1221 @@
+diff --git a/android/.gitignore b/android/.gitignore
+new file mode 100644
+index 0000000..e78700d
+--- /dev/null
++++ b/android/.gitignore
+@@ -0,0 +1,4 @@
++/build/
++/inputs/
++*.jks
++*.p12
+diff --git a/android/AndroidManifest.xml b/android/AndroidManifest.xml
+new file mode 100644
+index 0000000..be70ab6
+--- /dev/null
++++ b/android/AndroidManifest.xml
+@@ -0,0 +1,14 @@
++<manifest xmlns:android="http://schemas.android.com/apk/res/android"
++    package="org.onelinux.x540lab" android:versionCode="1" android:versionName="1.0-alpha1">
++    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
++    <application android:allowBackup="false" android:debuggable="false" android:usesCleartextTraffic="false"
++        android:icon="@drawable/chip" android:label="X540 Lab" android:theme="@style/Lab">
++        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
++            android:windowSoftInputMode="adjustResize">
++            <intent-filter>
++                <action android:name="android.intent.action.MAIN"/>
++                <category android:name="android.intent.category.LAUNCHER"/>
++            </intent-filter>
++        </activity>
++    </application>
++</manifest>
+diff --git a/android/LICENSE b/android/LICENSE
+new file mode 100644
+index 0000000..3fee132
+--- /dev/null
++++ b/android/LICENSE
+@@ -0,0 +1,21 @@
++MIT License
++
++Copyright (c) 2026 X540 contributors
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
+diff --git a/android/README.md b/android/README.md
+new file mode 100644
+index 0000000..91cbff7
+--- /dev/null
++++ b/android/README.md
+@@ -0,0 +1,48 @@
++# X540 Lab · Android alpha 1
++
++A standalone, offline companion for the native RadeonSI exp1.1 driver. Package ID `org.onelinux.x540lab`. The app includes the ARM64 Ubuntu Base filesystem and the exact X540 validation payload. It does not install a desktop, alter OneLinux-FE, acquire root, change SELinux, set GPU clocks, modify Android drivers or flash any partitions.
++
++## On the Galaxy Tab S10 FE
++
++1. Save your work. A GPU fault can freeze Android. Keep at least 500 MiB free. Use an SM-X520 with SELinux Enforcing and your existing temporary root method. It must support an Android app launching `su -c` with binary stdin. An ADB-only root shell is insufficient.
++2. Verify the SHA-256 digest of X540-Lab-alpha1.apk, install it and open **X540 Lab**. It is privately signed. The app requests no Android manifest permissions. There is no network connection, background service or boot receiver. Do not turn off security protections if installation or device access is blocked.
++3. Leave **Options** at renderD128 unless you know SGPU is on a different node. Tap **Run device info**, then **Continue**. Grant temporary root for this operation. Keep the app in the foreground. The first run unpacks a private environment under /data/local/tmp/x540-app- followed by a random session identifier. It launches a real chroot in an isolated mount namespace. Only the identity stage runs.
++4. Tap **Export log** and choose a file in local storage. Send x540-logs.txt for review first. It includes the device model, firmware, kernel, DRM details and results. Check for personal information before sharing. All output is kept locally until you explicitly export it.
++5. After reviewing successful info results, use **Test buffers** to test binary sync objects, an AMDGPU context, GTT, both VA ioctl forms and PRIME sharing. This stage does not submit a draw.
++6. Only after a clean buffer pass, **Run offscreen draw** is available. The first shader draw is experimental and may hang the whole device. The native check requires desktop GLSL compilation and linking, a successful GL fence and all 4,096 expected pixels. A reported renderer alone proves very little.
++7. **Test X11** is optional. Skip it on the default OneLinux-FE Xvfb desktop. It requires a separately running, trusted and authenticated X server with DRI3, Present, direct GLX and the same render device. Select the local display number in Options. The app uses the abstract X socket or /data/local/tmp/.X11-unix/XN. For cookie-based access, select an Xauthority file via the document picker just before this step. Do not disable X access control or send anyone the cookie. The app writes a private copy for that trial and removes it on normal shell exit. An abrupt kill may leave a copy until cleanup. Keep the 64×64 window unobscured. XGetImage verifies server-visible pixels only.
++8. Tap **Recover logs** to append the chroot's records if needed. This requests root but runs no GPU test. **Export log** saves the full app transcript without root. The on-screen view shows only the tail. Export after each stage. The transcript spans sessions until you clear app data or uninstall.
++9. When the session is idle and logs have been saved, use **Remove test environment** with temporary root. It targets this session's private directory, including its on-device results. Do this before uninstalling or clearing app data. Uninstalling alone loses the session identifier needed for cleanup.
++
++## Stop conditions
++
++Every test has a separate confirmation. Failure, timeout, interruption or reboot prevents later rendering. A new stage rechecks SELinux, the saved boot identity, the selected node and driver hashes. Neither opening the app nor recovering logs starts a probe. Report the first failing operation and any visible freeze or reboot. Do not repeat a hung test. Keep SELinux enforcing and device permissions unchanged.
++
++The ARM64 runner limits info and buffers to 30 seconds each and drawing stages to 45 seconds, with a five-second kill grace. The Android controller also limits root-client waits, allowing up to 210 seconds for initial setup and 105 seconds for later commands. Killing the client cannot guarantee that a blocked kernel operation has stopped. If the device reboots, restore temporary root only for recovery and cleanup. An active marker can require a reboot before removal. If root access is unavailable, export the app transcript first. A failed setup may leave no device logs.
++
++## Scope of verification
++
++Built and signed with Android SDK 35. Verified APK contents, signature, ZIP alignment, the embedded exp1.1 manifest and Ubuntu archive. Host-side tests exercised the actual Java session class with a simulated su process and storage, real archive extraction, the runner with simulated probes, identity checks, failure lockout and cleanup. No Android device or emulator ran the APK. No live root, namespace, Samsung firmware, GPU, GLX or screen result is claimed.
++
++The A56 SM-A566 family is also accepted for a separate experiment. It must pass the same strict raw revision gates. Never transfer results between models or firmware versions. The driver uses a speculative Rembrandt layout, Xclipse packet translation and GFX11 shader profile.
++
++## Source build
++
++Use Linux with JDK 21, Python 3.11+, openssl, zip, Android platform 35 revision 2 and Android build tools 35.0.0. Set ANDROID_HOME to the SDK root. The build uses aapt2, the JDK compiler, D8, zipalign and apksigner directly. It supports BUILD_TOOLS and ANDROID_JAR overrides. Download hashes are listed in SDK.sha256.
++
++The source ZIP includes inputs/X540-validation-alpha.zip. Obtain Canonical's [Ubuntu Base 24.04.5 ARM64](https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz) in inputs/ or extract that exact base from the verified APK. To reuse the APK, place it next to this README and run
++
++```sh
++python3 unpack-input.py X540-Lab-alpha1.apk
++```
++
++From the source folder run
++
++```sh
++./build-apk
++./test
++```
++
++Alternatively pass the Ubuntu Base archive and the original X540-validation-alpha.zip as arguments to build-apk. inputs.py checks the embedded hashes. The output is build/X540-Lab-alpha1.apk. A new private signing key and password are generated under build/ unless LAB_KEYSTORE and LAB_PASSWORD are set. Keep both private. Own-key builds cannot update the supplied APK in place. Clean up the old session and save logs first. The original signing key is excluded from sources.
++
++The Android app is MIT licensed. See LICENSE and SOURCES.md for the driver and component credits. The package carries the original validation payload including its Mesa, JimVulkan and runtime notices under x540/notices and x540/. Ubuntu Base is an unmodified Canonical archive with separate per-package licenses in usr/share/doc and usr/share/common-licenses. Ubuntu source packages are available from https://launchpad.net/ubuntu and https://ports.ubuntu.com/ubuntu-ports/. This is a private test build. Review corresponding-source obligations before any public redistribution.
+diff --git a/android/SDK.sha256 b/android/SDK.sha256
+new file mode 100644
+index 0000000..6193218
+--- /dev/null
++++ b/android/SDK.sha256
+@@ -0,0 +1,2 @@
++bd3a4966912eb8b30ed0d00b0cda6b6543b949d5ffe00bea54c04c81e1561d88  build-tools_r35_linux.zip
++0988cacad01b38a18a47bac14a0695f246bc76c1b06c0eeb8eb0dc825ab0c8e0  platform-35_r02.zip
+diff --git a/android/SOURCES.md b/android/SOURCES.md
+new file mode 100644
+index 0000000..a971576
+--- /dev/null
++++ b/android/SOURCES.md
+@@ -0,0 +1,32 @@
++# Version pins, provenance and component licenses
++
++The new Linux build and validation work uses the MIT terms in LICENSE. Original works retain their licenses. The distribution is a private alpha for review.
++
++| Input | Exact reference | Role and terms |
++|---|---|---|
++| RadeonSI-x540-Linux | [e10eb86](https://github.com/Floppa-is-cool/RadeonSI-x540-Linux/tree/e10eb86624ba01696e63cd34a7f99c0dd03ed6d6) | Driver review patch base. The preserved local exp1.1 driver supplies the Mesa patch series. |
++| Mesa | [26.1.0 pristine source](https://archive.mesa3d.org/mesa-26.1.0.tar.xz) SHA-256 `a5095e6dc2986c78f0cef4c5555dc803e93b6bfe5670e991f9e8bd49395bae19` | Mesa authors, predominantly MIT. Per-file headers, docs/license.rst and licenses/ in the archive govern, including AMD and AddrLib code. |
++| JimVulkan | [mesa-unified-drivers a5010bb](https://github.com/JimVulkan/mesa-unified-drivers/tree/a5010bb447ae34e697cb917c2d387272063e9fd8) and [radv-xclipse 1fb017b](https://github.com/JimVulkan/radv-xclipse/tree/1fb017bd6fd0509b82f08463b89b53d05409b35f) | MIT, see JimVulkan.LICENSE. Patch 0003 adapts RadeonSI state and shader changes, kernel register map and 530 initial context table. No Vulkan library is linked. |
++| JimVulkan RadeonSI | [v2.3.0](https://github.com/JimVulkan/radeonsi-xclipse/releases/tag/v2.3.0) at [de14709](https://github.com/JimVulkan/radeonsi-xclipse/tree/de14709fcdbb948d0fd302f075e1dc919122e4ac) | Comparative review of Android 530/920 logic. No Android WSI, gralloc or binary taken. |
++| OneiOS | [A56 documentation](https://github.com/akshaynexus/OneiOS/blob/663d8539c8da5ab307489a5d1e69324bf86ccffe/docs/a56-gpu.md), [0007](https://github.com/akshaynexus/OneiOS/blob/663d8539c8da5ab307489a5d1e69324bf86ccffe/userland/metal-amd/patches/mesa/0007-amdgpu-xclipse540.patch), [v0.1.55 report](https://github.com/akshaynexus/OneiOS/issues/98#issuecomment-7316834411) | Research credit to akshaynexus, contributors and the tester. Patch SHA-256 `87857a2830f78abf4e6f3d75a2b4a4ead3c2d58465c3cc472ef5c36033e03ea9`. Identity and screen profile evidence only. |
++| A56 SGPU | [313hy05u53r3551 tree](https://github.com/313hy05u53r3551/android_kernel_samsung_a56x/tree/67c736450982a6ddef7495f06b20a12884d2c282/exynos/external-modules/sgpu) | tests/sgpu_drm.h retains its AMD and other contributors' permissive license. Kernel implementation used for comparison only. |
++| Tab S10 FE SGPU | [Flopster101 tree](https://github.com/Flopster101/android_kernel_samsung_gts10fewifi/tree/a869f1f9962cc28203c9014bc9ec966911122dab) | Kernel and device tree review. See evidence/*-sources.sha256. No kernel module included. |
++| OneLinux-FE | [native18 6ef3f8a](https://github.com/Floppa-is-cool/OneLinux-FE/tree/6ef3f8a025f16aa57cf968206961c14506338ae9/native18) | Separate integration patch under the project's existing terms, see native18/LICENSE, NOTICE and CREDITS.md. Keep its Gala shader license files. |
++| OneOS | [crisazas b7d4664](https://github.com/crisazas/OneOS/tree/b7d466449c9e3e6f40124d1541b2a5a5888d6b57) | Linux-on-Android project lineage. Its KGSL/desktop assumptions are outside the SGPU implementation. |
++
++## Toolchain and redistributable libraries
++
++The cross build uses GCC 14.2 and binutils 2.44, Ubuntu Noble libc6 and libc6-dev 2.39-0ubuntu8 and linux-libc-dev 6.8.0-31.31. Exact package URLs, versions and SHA-256 values are defined by fetch.py, packages.lock, build-noble and noble.lock. Python tools are version-pinned in requirements.txt. QEMU user mode and Xvfb are build-host test dependencies only. The diagnostic controller retrieves Canonical [Ubuntu Base 24.04.5 ARM64](https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz), SHA-256 `a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2`. The chroot supplies glibc and loader.
++
++The binary carries 25 private, unmodified non-glibc libraries. [runtime.txt](runtime.txt) maps each SONAME to a Debian package and version. The corresponding x540/notices/PACKAGE.copyright files include author notices, terms and upstream information. x540/notices/common-licenses/ supplies the referenced Debian license texts.
++
++| Runtime components | Terms to consult |
++|---|---|
++| libdrm2 and libdrm-amdgpu1 2.4.124-2 | MIT-style libdrm terms |
++| libX11, X11-xcb, Xau, Xdmcp, Xext, Xxf86vm, xshmfence, XCB core and DRI3, GLX, Present, RandR, SHM, Sync, XFixes | Individual X.Org and XCB permissive notices |
++| Wayland client, libffi and Expat | X11, libffi and Expat/MIT terms respectively |
++| zlib and zstd | Zlib and zstd BSD/GPL alternatives. Consult the package notices for individual files. |
++| libelf1t64 | elfutils library LGPL terms and individual component exceptions |
++| libgcc-s1 and libstdc++6 | GCC terms including the GCC Runtime Library Exception where applicable |
++
++Consult [Debian Sources](https://sources.debian.org/) or [Debian Snapshot](https://snapshot.debian.org/) for matching source packages by version, including [elfutils 0.192-4](https://sources.debian.org/src/elfutils/0.192-4/). The full driver source distribution contains Mesa, the Linux modifications and the kit. It does not mirror all third-party toolchain and dependency sources. Before public redistribution, supply corresponding source for any components that require it and review third-party notices. No public release was made.
+diff --git a/android/build-apk b/android/build-apk
+new file mode 100755
+index 0000000..3cec9cb
+--- /dev/null
++++ b/android/build-apk
+@@ -0,0 +1,33 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++set -euo pipefail
++cd "$(dirname "$0")"
++sdk=${ANDROID_HOME:-../../android-tools}
++tools=${BUILD_TOOLS:-$sdk/build-tools/35.0.0}
++platform=${ANDROID_JAR:-$sdk/platforms/android-35/android.jar}
++if [ ! -x "$tools/aapt2" ]; then tools=$sdk/android-15;fi
++if [ ! -f "$platform" ]; then platform=$sdk/android-35/android.jar;fi
++test -x "$tools/aapt2" && test -s "$platform" || { echo "Android SDK 35 required";exit 2; }
++export LC_ALL=C.UTF-8
++mkdir -p build
++work=$(mktemp -d build/compile.XXXXXXXX)
++mkdir -p "$work"/{classes,gen,dex}
++python3 inputs.py "${1:-inputs/ubuntu-base-24.04.5-base-arm64.tar.gz}" "${2:-inputs/X540-validation-alpha.zip}"
++"$tools/aapt2" compile --dir res -o "$work/res.zip"
++"$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml --java "$work/gen" -A build/assets -0 tar -o "$work/app.apk" "$work/res.zip"
++java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform:$tools/core-lambda-stubs.jar" -d "$work/classes" java/*.java "$work"/gen/org/onelinux/x540lab/R.java
++"$tools/d8" --release --min-api 29 --lib "$platform" --output "$work/dex" "$work"/classes/org/onelinux/x540lab/*.class
++zip -qj "$work/app.apk" "$work/dex/classes.dex"
++"$tools/zipalign" -f -p 4 "$work/app.apk" "$work/aligned.apk"
++umask 077
++keystore=${LAB_KEYSTORE:-build/local.p12}
++if [ ! -f "$keystore" ];then
++ if [ -z "${LAB_PASSWORD:-}" ]; then openssl rand -hex 24 > build/local.password; export LAB_PASSWORD=$(cat build/local.password);fi
++ keytool -genkeypair -keystore "$keystore" -storepass:env LAB_PASSWORD -alias lab -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=X540 Lab private alpha'
++fi
++if [ -z "${LAB_PASSWORD:-}" ];then export LAB_PASSWORD=$(cat build/local.password);fi
++apk=build/X540-Lab-alpha1.apk
++"$tools/apksigner" sign --ks "$keystore" --ks-pass env:LAB_PASSWORD --v4-signing-enabled false --out "$apk" "$work/aligned.apk"
++"$tools/apksigner" verify --verbose --print-certs "$apk"
++"$tools/zipalign" -c -p 4 "$apk"
++sha256sum "$apk"
+diff --git a/android/inputs.py b/android/inputs.py
+new file mode 100644
+index 0000000..0db1062
+--- /dev/null
++++ b/android/inputs.py
+@@ -0,0 +1,30 @@
++# SPDX-License-Identifier: MIT
++"""Build a deterministically ordered, checksum-locked root input."""
++from pathlib import Path
++import hashlib,sys,tarfile,io,zipfile
++sha=lambda data:hashlib.sha256(data).hexdigest()
++dest=Path("build/assets")
++dest.mkdir(exist_ok=True,parents=True)
++base=Path(sys.argv[1]).read_bytes()
++with zipfile.ZipFile(sys.argv[2]) as kit:
++    payload=kit.read('payload.tar.gz')
++vals={'BASE':sha(base),'PAYLOAD':sha(payload)}
++assert vals['BASE']=='a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2'
++assert vals['PAYLOAD']=='685f59a11093901e23dc190d17d18a5b77a3c81aa64e16ccf15e43309dde4335'
++with tarfile.open(fileobj=io.BytesIO(payload),mode='r:gz') as kit:
++    vals['INSIDE']=sha(kit.extractfile('android.sh').read())
++    vals['MANIFEST']=sha(kit.extractfile('x540/SHA256SUMS').read())
++assert vals['INSIDE']=='fae0cb10850e9d84612d7425768c75eaacce3222a294de8482f07ca56d8726a4'
++assert vals['MANIFEST']=='dd1167e10f30af058f0eaca8c39d53eca51f739974a3c2653c6ab2d08cc58c21'
++with tarfile.open(dest/'bundle.tar','w',format=tarfile.USTAR_FORMAT) as tar:
++    for name,data in [('base.gz',base),('payload.gz',payload)]:
++        entry=tarfile.TarInfo(name)
++        entry.mode=0o600
++        entry.size=len(data)
++        tar.addfile(entry,io.BytesIO(data))
++vals['BUNDLE']=sha((dest/'bundle.tar').read_bytes())
++script=Path('root.sh').read_text()
++for k,v in vals.items():
++    script=script.replace('@'+k+'@',v)
++(dest/'root.sh').write_text(script)
++print(vals)
+diff --git a/android/java/LabProtocol.java b/android/java/LabProtocol.java
+new file mode 100644
+index 0000000..ca1ad2c
+--- /dev/null
++++ b/android/java/LabProtocol.java
+@@ -0,0 +1,35 @@
++// SPDX-License-Identifier: MIT
++package org.onelinux.x540lab;
++
++import java.util.Arrays;
++
++final class LabProtocol {
++    static final String[] STAGES = {"info", "buffers", "offscreen", "x11"};
++    static boolean supported(String model) {
++        return "SM-X520".equals(model) || model.matches("SM-A566[A-Za-z0-9]*");
++    }
++    static boolean allowed(String stage, int passed, boolean stopped, boolean hasSession) {
++        if (stage.equals("cleanup") || stage.equals("logs")) return hasSession;
++        int pos = Arrays.asList(STAGES).indexOf(stage);
++        return !stopped && pos >= 0 && pos == passed && hasSession == (pos > 0);
++    }
++    static String command(String script, String stage, String id, int node, int display, boolean cookie) {
++        if (!id.matches("[0-9a-f]{32}") || node<128 || node>191 || display<0 || display>999 ||
++            (!Arrays.asList(STAGES).contains(stage) && !stage.equals("logs") && !stage.equals("cleanup")) ||
++            (cookie && !stage.equals("x11"))) throw new IllegalArgumentException("Invalid session parameters");
++        return "sid="+id+"\nstage="+stage+"\nnumber="+node+"\ndisplay=:"+display+
++                "\nhas_cookie="+(cookie?1:0)+"\n"+script;
++    }
++    static final class Result {
++        final String stage;
++        boolean end, checked;
++        Result(String s) {stage=s;}
++        void line(String s) {
++            if (s.equals("END "+stage+" exit=0")) end=true;
++            if (s.equals("CHECKED "+stage) && end) checked=true;
++            if (stage.equals("cleanup") && (s.equals("CLEAN done") || s.equals("CLEAN absent"))) checked=true;
++            if (stage.equals("logs") && s.equals("LOGS end")) checked=true;
++        }
++        boolean ok(int code) {return code == 0 && checked;}
++    }
++}
+diff --git a/android/java/MainActivity.java b/android/java/MainActivity.java
+new file mode 100644
+index 0000000..93755df
+--- /dev/null
++++ b/android/java/MainActivity.java
+@@ -0,0 +1,246 @@
++// SPDX-License-Identifier: MIT
++package org.onelinux.x540lab;
++
++import android.app.*;
++import android.content.*;
++import android.graphics.*;
++import android.graphics.drawable.GradientDrawable;
++import android.os.*;
++import android.text.InputType;
++import android.view.*;
++import android.widget.*;
++import java.io.*;
++import java.util.Arrays;
++
++public final class MainActivity extends Activity {
++    private static final int BG=0xff0b121c,CARD=0xff14202e,LINE=0xff273849,INK=0xfff0f6fc,
++        MUTED=0xffadc0d3,FAINT=0xff849bb2,MINT=0xff64e2cb,DARK=0xff0e3639,GOLD=0xffffc786,
++        RED=0xffff9a96,FAIL=0xff44272e,BLUE=0xff93bff7;
++    private static final int MATCH=-1, WRAP=-2;
++    private static final String[] TITLES={"Device info","Buffers & sync","Offscreen draw","X11 presentation"};
++    private static final String[] DETAILS={"SGPU identity, memory and firmware","GTT, PRIME sharing and sync objects",
++        "GLSL, GPU fence and 4,096 pixels","Optional • DRI3, GLX and window pixels"};
++    private final TextView[] badges=new TextView[4],indices=new TextView[4];
++    private Session s;
++    private TextView status,count,console,device,logState;
++    private Button run,logs,save,clean,settings,auth;
++    private ScrollView scroll;
++    private LinearLayout xOptions;
++    private Runnable listener;
++    private int node,display;
++    private boolean supported;
++    private long started;
++    private final Handler timer=new Handler(Looper.getMainLooper());
++    private final Runnable tick=new Runnable(){public void run(){
++        if(s.busy){logState.setText("LIVE  "+Math.max(0,(SystemClock.elapsedRealtime()-started)/1000)+"s");timer.postDelayed(this,1000);}
++    }};
++    private int dp(int x){return Math.round(getResources().getDisplayMetrics().density*x);}
++    private LinearLayout box(int direction){
++        LinearLayout l=new LinearLayout(this);
++        l.setOrientation(direction);
++        if(direction==LinearLayout.HORIZONTAL)l.setGravity(Gravity.CENTER_VERTICAL);
++        return l;
++    }
++    private GradientDrawable shape(int color,int radius){
++        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;
++    }
++    private void pad(View v,int x,int y){v.setPadding(dp(x),dp(y),dp(x),dp(y));}
++    private void add(LinearLayout l,View child,int w,int h,int top,float weight){
++        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(w,h,weight);
++        params.topMargin=dp(top);l.addView(child,params);
++    }
++    private void put(LinearLayout l,View v,int gap){add(l,v,MATCH,WRAP,gap,0);}
++    private TextView text(String value,int sp,int color,boolean bold){
++        TextView t=new TextView(this);t.setText(value);t.setTextSize(sp);t.setTextColor(color);
++        if(bold)t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
++        t.setGravity(Gravity.CENTER_VERTICAL);return t;
++    }
++    private TextView tag(String value,int fg,int bg){
++        TextView t=text(value,11,fg,true);t.setGravity(Gravity.CENTER);
++        t.setLetterSpacing(0.06f);t.setBackground(shape(bg,10));pad(t,9,5);return t;
++    }
++    private Button button(String value,View.OnClickListener click){
++        Button b=new Button(this);b.setText(value);b.setAllCaps(false);b.setTextSize(14);
++        b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(dp(48));b.setTextColor(MINT);
++        b.setBackground(shape(LINE,13));pad(b,8,7);b.setOnClickListener(click);
++        b.setStateListAnimator(null);
++        b.setForeground(getDrawable(android.R.drawable.list_selector_background));
++        return b;
++    }
++    private LinearLayout card(){
++        LinearLayout c=box(1);c.setBackground(shape(CARD,20));pad(c,17,17);return c;
++    }
++    private void enable(Button b,boolean yes){b.setEnabled(yes);b.setAlpha(yes?1:.48f);}
++    private void note(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
++    @Override public void onCreate(Bundle state){
++        super.onCreate(state);
++        s=Session.get(this);
++        supported=LabProtocol.supported(Build.MODEL)&&Arrays.asList(Build.SUPPORTED_64_BIT_ABIS).contains("arm64-v8a");
++        node=state==null?s.node():state.getInt("node",s.node());
++        display=state==null?0:state.getInt("display");
++        started=state==null?SystemClock.elapsedRealtime():state.getLong("started");
++        boolean wide=getResources().getConfiguration().screenWidthDp>=870;
++        ScrollView page=new ScrollView(this);page.setBackgroundColor(BG);page.setFillViewport(true);
++        page.setOnApplyWindowInsetsListener((v,i)->{
++            v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),
++                    i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;
++        });
++        LinearLayout main=box(1);int width=getResources().getConfiguration().screenWidthDp;
++        pad(main,Math.max(16,(width-(wide?1100:600))/2),22);page.addView(main);
++        LinearLayout head=box(0);ImageView chip=new ImageView(this);chip.setImageResource(R.drawable.chip);
++        add(head,chip,dp(46),dp(46),0,0);
++        LinearLayout name=box(1);name.setPadding(dp(13),0,0,0);
++        put(name,text("X540 Lab",25,INK,true),0);put(name,text("RadeonSI  /  exp1.1",13,MUTED,false),0);
++        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  01",GOLD,0xff392f26),WRAP,WRAP,0,0);
++        put(main,head,0);
++        LinearLayout hw=box(0);
++        device=text("",14,INK,true);add(hw,device,0,WRAP,0,1);
++        settings=button("Options",v->options());add(hw,settings,dp(94),WRAP,0,0);put(main,hw,18);
++        LinearLayout columns=box(wide?0:1);columns.setGravity(Gravity.TOP);
++        put(main,columns,14);
++        LinearLayout left=card(),right=card();
++        if(wide){
++            add(columns,left,0,WRAP,0,1);add(columns,new View(this),dp(16),1,0,0);
++            add(columns,right,0,WRAP,0,1);
++        }else{put(columns,left,0);put(columns,right,14);}
++        LinearLayout title=box(0);add(title,text("Hardware checks",19,INK,true),0,WRAP,0,1);
++        count=text("",13,MINT,true);add(title,count,WRAP,WRAP,0,0);put(left,title,0);
++        for(int i=0;i<4;i++){
++            View divider=new View(this);divider.setBackgroundColor(LINE);add(left,divider,MATCH,dp(1),13,0);
++            LinearLayout row=box(0);
++            indices[i]=tag("0"+(i+1),FAINT,LINE);pad(indices[i],0,0);
++            add(row,indices[i],dp(34),dp(34),0,0);
++            LinearLayout label=box(1);pad(label,10,0);
++            put(label,text(TITLES[i],15,INK,true),0);put(label,text(DETAILS[i],12,MUTED,false),3);
++            add(row,label,0,WRAP,0,1);
++            badges[i]=text("",12,MUTED,true);add(row,badges[i],WRAP,WRAP,0,0);put(left,row,13);
++        }
++        xOptions=box(1);auth=button("Choose Xauthority (optional)",v->pickAuth());
++        put(xOptions,auth,0);put(left,xOptions,14);
++        status=text("",14,MUTED,false);status.setLineSpacing(dp(2),1);
++        put(left,status,17);
++        run=button("",v->confirm());run.setTextSize(16);run.setTypeface(Typeface.DEFAULT_BOLD);
++        run.setMinHeight(dp(54));put(left,run,14);
++        LinearLayout header=box(0);add(header,text("Session log",19,INK,true),0,WRAP,0,1);
++        logState=text("",12,MINT,true);add(header,logState,WRAP,WRAP,0,0);put(right,header,0);
++        scroll=new ScrollView(this);scroll.setBackground(shape(BG,13));scroll.setNestedScrollingEnabled(true);
++        console=text("",12,0xffc7dae7,false);console.setTypeface(Typeface.MONOSPACE);
++        console.setTextIsSelectable(true);pad(console,12,12);scroll.addView(console);
++        console.setOnTouchListener((v,e)->{scroll.getParent().requestDisallowInterceptTouchEvent(true);return false;});
++        add(right,scroll,MATCH,dp(wide?285:188),14,0);
++        LinearLayout buttons=box(0);
++        save=button("Export log",v->exportLog());
++        logs=button("Recover logs",v->start("logs"));
++        add(buttons,save,0,WRAP,0,1);add(buttons,new View(this),dp(9),1,0,0);add(buttons,logs,0,WRAP,0,1);
++        put(right,buttons,12);
++        clean=button("Remove test environment",v->cleanup());clean.setTextColor(GOLD);
++        clean.setBackground(shape(0xff302b29,12));put(right,clean,10);
++        put(main,text("Ubuntu 24.04 ARM64  •  Mesa 26.1.0  •  ACO",13,MUTED,true),18);
++        TextView footer=text("Use temporary root with SELinux enforcing. Stop after any failure or freeze. Export the log and remove the test environment before uninstalling.",13,FAINT,false);
++        put(main,footer,6);
++        setContentView(page);listener=this::render;
++    }
++    @Override protected void onStart(){super.onStart();s.listener=listener;render();}
++    @Override protected void onStop(){if(s.listener==listener)s.listener=null;timer.removeCallbacks(tick);super.onStop();}
++    @Override protected void onSaveInstanceState(Bundle out){
++        super.onSaveInstanceState(out);out.putInt("node",node);out.putInt("display",display);out.putLong("started",started);
++    }
++    private void render(){
++        int n=s.passed();boolean stopped=s.blocked()&&!s.busy;
++        if(s.exists())node=s.node();
++        device.setText(Build.MODEL+"  •  Android "+Build.VERSION.RELEASE+"\nrenderD"+node+"    /    X11 :"+display);
++        count.setText(n+" / 4 passed");
++        for(int i=0;i<4;i++){
++            boolean active=i==n && supported;
++            boolean working=s.busy&&LabProtocol.STAGES[i].equals(s.action);
++            int color=i<n?MINT:working?GOLD:active&&s.blocked()?RED:active?BLUE:FAINT;
++            badges[i].setText(i<n?"Passed":working?"Running":active&&s.blocked()?"Stopped":active?"Ready":"Locked");
++            badges[i].setTextColor(color);indices[i].setTextColor(color);
++            indices[i].setBackground(shape(i<n?DARK:active&&stopped?FAIL:LINE,11));
++        }
++        status.setTextColor(stopped?RED:s.busy?GOLD:MUTED);
++        status.setText(!supported?"Only ARM64 SM-X520 and SM-A566 models are supported.":
++            s.busy?"Running "+s.action+"… Keep the app open.":s.status());
++        boolean ready=supported&&!s.busy&&!stopped&&n<4;
++        run.setText(!supported?"Unsupported device":s.busy?"Working…":stopped?"Session stopped":
++                n==4?"Checks complete":new String[]{"Run device info","Test buffers","Run offscreen draw","Test X11 on :"+display}[n]);
++        run.setTextColor(ready?BG:MUTED);run.setBackground(shape(ready?MINT:LINE,14));
++        enable(run,ready);enable(settings,!s.busy);
++        xOptions.setVisibility(n==3&&ready?View.VISIBLE:View.GONE);
++        auth.setText(s.cookie==null?"Choose Xauthority (optional)":"Clear selected Xauthority");
++        enable(save,s.hasLog());enable(logs,s.exists()&&!s.busy);enable(clean,s.exists()&&!s.busy);
++        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
++        timer.removeCallbacks(tick);
++        if(s.busy){getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);tick.run();}
++        else logState.setText(s.hasLog()?"LOCAL":"IDLE");
++        String current=s.recent();
++        if(current.isEmpty())current="Waiting for device info.\n\nRoot has not been requested.\nYour log stays on this device until you export it.";
++        if(!current.contentEquals(console.getText())){
++            console.setText(current);scroll.post(()->scroll.scrollTo(0,console.getHeight()));
++        }
++    }
++    private EditText number(int value){
++        EditText e=new EditText(this);e.setInputType(InputType.TYPE_CLASS_NUMBER);e.setSingleLine(true);
++        e.setText(String.valueOf(value));return e;
++    }
++    private void options(){
++        LinearLayout form=box(1);pad(form,24,8);
++        EditText nd=number(node),ds=number(display);nd.setEnabled(!s.exists());
++        put(form,text("DRM render node number (128–191)",14,INK,true),0);put(form,nd,4);
++        put(form,text("Local X display number (0–999)",14,INK,true),13);put(form,ds,4);
++        put(form,text("Keep 128 unless you know SGPU uses another node. The node stays fixed during a session.",13,MUTED,false),10);
++        new AlertDialog.Builder(this).setTitle("Connection options").setView(form).setNegativeButton("Cancel",null)
++            .setPositiveButton("Save",(d,w)->{
++                try{
++                    int a=Integer.parseInt(nd.getText().toString()),b=Integer.parseInt(ds.getText().toString());
++                    if(a<128||a>191||b<0||b>999)throw new NumberFormatException();
++                    node=a;display=b;render();
++                }catch(NumberFormatException e){note("Invalid number. Settings unchanged.");}
++            }).show();
++    }
++    private void confirm(){
++        int i=s.passed(); if(i>=4 || s.busy || s.blocked() || !supported)return;
++        if(i==0 && getFilesDir().getUsableSpace()<500L*1024*1024){note("Free at least 500 MiB before starting.");return;}
++        String[] messages={
++            "Allow temporary root to unpack a private Ubuntu environment under /data/local/tmp and query renderD"+node+". This stage does not draw. Save work before starting.",
++            "Create a kernel context, allocate GPU memory and check sharing and synchronization. Continue only if device info matched the expected GPU.",
++            "This is the first GPU draw. Experimental commands could freeze or reboot Android. Save all work. Continue only after a clean buffer test.",
++            "Requires your own trusted, authenticated local X server on :"+display+" with DRI3 and Present. The stock Xvfb desktop is unsuitable. Leave the test window unobscured. A GPU fault may freeze Android."};
++        new AlertDialog.Builder(this).setTitle(TITLES[i]).setMessage(messages[i]+"\n\nOnly this check will run.")
++            .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->start(LabProtocol.STAGES[i])).show();
++    }
++    private void start(String name){
++        started=SystemClock.elapsedRealtime();
++        try{s.start(name,node,display);}catch(RuntimeException e){note(e.getMessage());}
++    }
++    private void cleanup(){
++        new AlertDialog.Builder(this).setTitle("Remove temporary files?")
++            .setMessage("Save your log first. Root will remove this session’s Ubuntu directory and device-side results. The app transcript stays here. Do not retry a hung test.")
++            .setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->start("cleanup")).show();
++    }
++    private void exportLog(){
++        Intent pick=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
++            .setType("text/plain").putExtra(Intent.EXTRA_TITLE,"x540-logs.txt");
++        startActivityForResult(pick,1);
++    }
++    private void pickAuth(){
++        if(s.cookie!=null){Arrays.fill(s.cookie,(byte)0);s.cookie=null;render();return;}
++        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),2);
++    }
++    @Override protected void onActivityResult(int request,int result,Intent data){
++        super.onActivityResult(request,result,data);
++        if(result!=RESULT_OK||data==null||data.getData()==null)return;
++        if(request==1){s.save(data.getData(),this::note);return;}
++        if(request==2){
++            new Thread(()->{
++                try(InputStream in=getContentResolver().openInputStream(data.getData())){
++                    byte[] b=new byte[65537];int total=0,n;
++                    while(total<b.length&&(n=in.read(b,total,b.length-total))>0)total+=n;
++                    if(total==0||total==b.length)throw new IOException();
++                    byte[] cookie=Arrays.copyOf(b,total);Arrays.fill(b,(byte)0);
++                    runOnUiThread(()->{if(!s.busy&&s.passed()==3){s.cookie=cookie;if(s.listener!=null)s.listener.run();}});
++                }catch(Exception e){runOnUiThread(()->note("Select a readable Xauthority file, up to 64 KiB."));}
++            },"read-cookie").start();
++        }
++    }
++}
+diff --git a/android/java/Session.java b/android/java/Session.java
+new file mode 100644
+index 0000000..eb84504
+--- /dev/null
++++ b/android/java/Session.java
+@@ -0,0 +1,180 @@
++// SPDX-License-Identifier: MIT
++package org.onelinux.x540lab;
++
++import android.content.Context;
++import android.content.SharedPreferences;
++import android.os.Build;
++import android.os.Handler;
++import android.os.Looper;
++import java.io.*;
++import java.nio.charset.StandardCharsets;
++import java.util.Date;
++import java.util.UUID;
++import java.util.concurrent.*;
++import java.util.function.Consumer;
++
++/** Process-wide state. An activity recreation never starts or duplicates a test. */
++final class Session {
++    private static Session instance;
++    static Session get(Context c) {
++        if (instance==null) instance=new Session(c.getApplicationContext());
++        return instance;
++    }
++    private final Context app;
++    private final SharedPreferences prefs;
++    private final Handler ui=new Handler(Looper.getMainLooper());
++    private final ExecutorService worker=Executors.newSingleThreadExecutor();
++    private final File log;
++    private final StringBuilder tail=new StringBuilder();
++    Runnable listener;
++    boolean busy;
++    String action="";
++    byte[] cookie;
++    private boolean updatePosted;
++
++    private Session(Context c) {
++        app=c;
++        prefs=app.getSharedPreferences("private-run",Context.MODE_PRIVATE);
++        log=new File(c.getFilesDir(),"x540-logs.txt");
++        if (log.exists()) {
++            try (RandomAccessFile f=new RandomAccessFile(log,"r")) {
++                int n=(int)Math.min(16000,f.length());
++                byte[] b=new byte[n]; f.seek(f.length()-n); f.readFully(b);
++                tail.append(new String(b,StandardCharsets.UTF_8));
++            } catch(IOException e) {tail.append("Previous transcript unavailable. Use Recover logs.\n");}
++        }
++    }
++    String id(){return prefs.getString("id","");}
++    boolean exists(){return !id().isEmpty();}
++    int node(){return prefs.getInt("node",128);}
++    int passed(){return prefs.getInt("passed",0);}
++    boolean blocked(){return prefs.getBoolean("stop",false);}
++    boolean hasLog(){return log.length()>0;}
++    String status(){return prefs.getString("status","No tests run. Root is requested only when you continue.");}
++    synchronized String recent(){return tail.toString();}
++    private void refresh(){if(listener!=null)listener.run();}
++    synchronized void write(String line) throws IOException {
++        byte[] bytes=(line+"\n").getBytes(StandardCharsets.UTF_8);
++        try(FileOutputStream file=new FileOutputStream(log,true)) {
++            file.write(bytes);
++            if(line.startsWith("BEGIN ") || line.startsWith("START ") || line.startsWith("END ") ||
++               line.startsWith("==") || line.startsWith("STOP")) file.getFD().sync();
++        }
++        tail.append(line).append('\n');
++        if(tail.length()>16000) tail.delete(0,tail.length()-16000);
++        if(!updatePosted){
++            updatePosted=true;
++            ui.postDelayed(()->{synchronized(Session.this){updatePosted=false;}refresh();},130);
++        }
++    }
++    void save(android.net.Uri target,Consumer<String> complete){
++        new Thread(()->{
++            try(InputStream in=new FileInputStream(log);
++                OutputStream out=app.getContentResolver().openOutputStream(target,"wt")){
++                if(out==null)throw new IOException("No output file");
++                copy(in,out);
++            }catch(Exception e){ui.post(()->complete.accept("Export failed. "+e.getMessage()));return;}
++            ui.post(()->complete.accept("Transcript saved"));
++        },"export").start();
++    }
++    private static void copy(InputStream in,OutputStream out)throws IOException{
++        byte[] buf=new byte[65536];
++        for(int n;(n=in.read(buf))!=-1;)out.write(buf,0,n);
++    }
++    private String script()throws IOException{
++        try(InputStream in=app.getAssets().open("root.sh");ByteArrayOutputStream b=new ByteArrayOutputStream()){
++            copy(in,b);return b.toString("UTF-8");
++        }
++    }
++    void start(String name,int number,int display){
++        if(busy || !LabProtocol.allowed(name,passed(),blocked(),exists()))return;
++        final boolean aux=name.equals("logs")||name.equals("cleanup");
++        final byte[] auth=name.equals("x11")?cookie:null;
++        final String sid=exists()?id():UUID.randomUUID().toString().replace("-","");
++        final int chosen=exists()?node():number;
++        String args=LabProtocol.command("",name,sid,chosen,display,auth!=null);
++        if(!aux){
++            // Commit a stop record BEFORE asking su. Only a verified success clears it.
++            if(!prefs.edit().putString("id",sid).putInt("node",chosen).putBoolean("stop",true)
++                    .putString("status","Interrupted during "+name+". Save logs. Do not retry.").commit()){
++                throw new IllegalStateException("Could not save start marker");
++            }
++        }
++        busy=true; action=name; cookie=null; refresh();
++        worker.execute(()->{
++            LabProtocol.Result result=new LabProtocol.Result(name);
++            int code=-1;
++            try{
++                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 1 =====");
++                write(Build.MODEL+"  "+Build.DISPLAY+"  renderD"+chosen);
++                if(name.equals("x11"))write("Local display :"+display);
++                write("Requesting temporary root");
++                code=run(args+script(),result,auth);
++                write("Root exit="+code+"   evidence="+result.checked);
++            }catch(Exception e){
++                code=-1;
++                try{write("STOP "+e.getClass().getSimpleName()+" "+e.getMessage());}catch(IOException ignored){}
++            }finally{
++                if(auth!=null)java.util.Arrays.fill(auth,(byte)0);
++            }
++            final int rc=code;
++            ui.post(()->{
++                boolean ok=result.ok(rc);
++                SharedPreferences.Editor edit=prefs.edit();
++                if(!aux && ok){
++                    edit.putInt("passed",passed()+1).putBoolean("stop",false);
++                }
++                if(name.equals("cleanup") && ok)edit.clear();
++                String message;
++                if(!ok){
++                    message=name+" stopped • exit "+rc+". "+(aux?"See the transcript.":"Export logs. Do not retry.");
++                }else if(name.equals("cleanup"))message="Temporary files removed. Your transcript is retained.";
++                else if(name.equals("logs"))message="Device logs appended. Export the transcript.";
++                else if(name.equals("info"))message="Device info passed. Review the log before continuing.";
++                else if(name.equals("buffers"))message="Buffers passed. GPU drawing is still untested.";
++                else if(name.equals("offscreen"))message="Shader, fence and 4,096 pixels passed. X11 is optional.";
++                else message="GLX swap and X11 window pixels passed.";
++                if(!edit.putString("status",message).commit()){
++                    prefs.edit().putBoolean("stop",true).putString("status","Cannot save results. Stop testing.").apply();
++                }
++                busy=false; action="";refresh();
++            });
++        });
++    }
++
++    private int run(String cmd,LabProtocol.Result result,byte[] cookieBytes)throws Exception {
++        Process process=new ProcessBuilder("su","-c",cmd).redirectErrorStream(true).start();
++        ExecutorService pipes=Executors.newFixedThreadPool(2);
++        try{
++            Future<Void> reader=pipes.submit(()->{
++                try(BufferedReader in=new BufferedReader(new InputStreamReader(process.getInputStream(),StandardCharsets.UTF_8))){
++                    for(String line;(line=in.readLine())!=null;){
++                        write(line);
++                        result.line(line);
++                    }
++                }
++                return null;
++            });
++            Future<Void> writer=pipes.submit(()->{
++                try(OutputStream out=process.getOutputStream()){
++                    if(result.stage.equals("info")){
++                        try(InputStream in=app.getAssets().open("bundle.tar")){copy(in,out);}
++                    }else if(cookieBytes!=null) out.write(cookieBytes);
++                }
++                return null;
++            });
++            int limit=result.stage.equals("info")?210:105;
++            if(!process.waitFor(limit,TimeUnit.SECONDS)){
++                write("STOP Root client timed out. A kernel operation may still be running. Do not retry.");
++                return 124;
++            }
++            int rc=process.exitValue();
++            reader.get(6,TimeUnit.SECONDS);
++            if(rc==0)writer.get(6,TimeUnit.SECONDS);
++            return rc;
++        }finally{
++            if(process.isAlive())process.destroyForcibly();
++            pipes.shutdownNow();
++        }
++    }
++}
+diff --git a/android/res/drawable/chip.xml b/android/res/drawable/chip.xml
+new file mode 100644
+index 0000000..686e9fe
+--- /dev/null
++++ b/android/res/drawable/chip.xml
+@@ -0,0 +1,8 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
++    <path android:fillColor="#153F46" android:pathData="M15,0H49Q64,0 64,15V49Q64,64 49,64H15Q0,64 0,49V15Q0,0 15,0"/>
++    <path android:strokeColor="#63E5CD" android:strokeWidth="3" android:strokeLineCap="round"
++        android:pathData="M22,16V10M32,16V10M42,16V10M22,48V54M32,48V54M42,48V54M16,22H10M16,32H10M16,42H10M48,22H54M48,32H54M48,42H54"/>
++    <path android:fillColor="#61E4CB" android:pathData="M20,15H44Q49,15 49,20V44Q49,49 44,49H20Q15,49 15,44V20Q15,15 20,15"/>
++    <path android:fillColor="#0A1F2A" android:pathData="M21,22H28L32,28L36,22H43L36,32L43,42H36L32,36L28,42H21L28,32Z"/>
++</vector>
+diff --git a/android/res/values/styles.xml b/android/res/values/styles.xml
+new file mode 100644
+index 0000000..40531e3
+--- /dev/null
++++ b/android/res/values/styles.xml
+@@ -0,0 +1,11 @@
++<resources>
++    <style name="Lab" parent="android:style/Theme.Material.NoActionBar">
++        <item name="android:windowBackground">#0B121C</item>
++        <item name="android:colorAccent">#64E2CB</item>
++        <item name="android:fontFamily">sans</item>
++        <item name="android:windowLightStatusBar">false</item>
++        <item name="android:windowLightNavigationBar">false</item>
++        <item name="android:windowNoTitle">true</item>
++        <item name="android:windowActionModeOverlay">true</item>
++    </style>
++</resources>
+diff --git a/android/root.sh b/android/root.sh
+new file mode 100644
+index 0000000..a481c3f
+--- /dev/null
++++ b/android/root.sh
+@@ -0,0 +1,131 @@
++# SPDX-License-Identifier: MIT
++# Run by su -c with validated assignments from LabProtocol. stdin contains data only.
++set -eu
++umask 077
++export PATH=/system/bin:/system/xbin:/vendor/bin
++unset LD_LIBRARY_PATH LD_PRELOAD
++fail() { echo "STOP $2" >&2; exit "$1"; }
++[ "$(id -u)" = 0 ] || fail 77 'Temporary root denied'
++case "$sid" in ''|*[!0-9a-f]*) exit 2;; esac
++[ "${#sid}" -eq 32 ] || exit 2
++case "$stage" in info|buffers|offscreen|x11|logs|cleanup) ;; *) exit 2;; esac
++dir=/data/local/tmp/x540-app-$sid
++node=/dev/dri/renderD$number
++r=$dir/root
++t=$r/opt/x540-test
++model=$(getprop ro.product.model)
++policy=$(getenforce)
++echo "Device $model   SELinux $policy   uid $(id -u)"
++case "$stage" in
++ logs|cleanup) ;;
++ *)
++  case "$model" in SM-X520|SM-A566*) ;; *) fail 77 'Unsupported device';; esac
++  [ "$policy" = Enforcing ] || fail 77 'Keep SELinux Enforcing'
++  [ "$(uname -m)" = aarch64 ] || fail 77 'ARM64 kernel required'
++  [ "$(cat /sys/fs/selinux/enforce)" = 1 ] || fail 77 'Cannot confirm enforcing mode'
++  [ -c "$node" ] || { ls -lZ /dev/dri || :; fail 66 "Missing $node"; }
++  ;;
++esac
++[ -d /data/local/tmp ] && [ -x /data/local/tmp ] || fail 77 'No access to temporary workspace'
++if [ "$stage" = info ]; then
++ mkdir -m 700 "$dir" || fail 75 'Cannot create private session'
++ echo x540-disposable > "$dir/.owned"
++elif [ "$stage" = cleanup ] && [ ! -e "$dir" ] && [ ! -L "$dir" ]; then
++ echo 'CLEAN absent'
++ exit 0
++fi
++[ ! -L "$dir" ] && cd -P "$dir" || fail 75 'Missing or unsafe session'
++[ "$(pwd -P)" = "$dir" ] && [ "$(stat -c %u:%a .)" = 0:700 ] &&
++ [ ! -L .owned ] && [ "$(cat .owned)" = x540-disposable ] && [ ! -L root ] ||
++ fail 75 'Session identity mismatch'
++boot=$(cat /proc/sys/kernel/random/boot_id)
++[ -n "$boot" ] || fail 75 'Boot identity unavailable'
++if [ "$stage" = logs ]; then
++ for file in "$t"/logs/*; do
++  [ -f "$file" ] && [ ! -L "$file" ] || continue
++  echo "===== ${file##*/} ====="
++  cat "$file"
++ done
++ echo 'LOGS end'
++ exit 0
++fi
++if [ "$stage" = cleanup ]; then
++ if [ -d .active ]; then
++  [ -s boot ] && [ "$(cat boot)" != "$boot" ] || fail 75 'Busy or interrupted. Preserve logs and reboot before cleanup.'
++  rmdir .active
++ fi
++ mkdir .active || fail 75 'Busy session'
++ if grep -F "$dir/" /proc/self/mountinfo >/dev/null; then
++  rmdir .active
++  fail 75 'Refusing to delete mounted tree'
++ else
++  rc=$?
++  [ "$rc" = 1 ] || fail 75 'Cannot verify mount state'
++ fi
++ # Only private, named items under the checked directory. Never follow external paths.
++ rm -rf ./root
++ rm -f ./bundle.tar ./base.gz ./payload.gz ./cookie ./.ready ./boot ./node
++ rmdir .active
++ rm -f ./.owned
++ cd /
++ rmdir "$dir"
++ echo 'CLEAN done'
++ exit 0
++fi
++if [ "$stage" = info ]; then
++ echo "$boot" > boot
++ echo "$node" > node
++else
++ [ -f .ready ] && [ "$(cat boot)" = "$boot" ] && [ "$(cat node)" = "$node" ] ||
++ fail 75 'Boot or node changed. Export logs and clean up.'
++fi
++mkdir .active || fail 75 'Session already active or interrupted'
++trap 'rm -f ./cookie; rmdir .active' EXIT
++if [ "$stage" = info ]; then
++ echo 'Receiving embedded Ubuntu Base and RadeonSI'
++ cat >bundle.tar
++ echo '@BUNDLE@  bundle.tar' | sha256sum -c -
++ tar -xf bundle.tar
++ rm -f bundle.tar
++ echo '@BASE@  base.gz' | sha256sum -c -
++ echo '@PAYLOAD@  payload.gz' | sha256sum -c -
++ echo 'Extracting private ARM64 filesystem'
++ mkdir root
++ tar -xzf base.gz -C root
++ mkdir -p "$t"
++ tar -xzf payload.gz -C "$t"
++ rm -f base.gz payload.gz
++ mkdir -p "$t/logs"
++ {
++  uname -srm
++  for prop in ro.product.model ro.soc.model ro.build.version.release ro.build.version.security_patch ro.build.PDA ro.build.display.id ro.build.version.incremental; do
++   echo "$prop=$(getprop "$prop")"
++  done
++  getenforce
++  ls -lZ /dev/dri || :
++ } > "$t/logs/android.txt" 2>&1
++ cat "$t/logs/android.txt"
++ echo ready >.ready
++fi
++echo '@INSIDE@  root/opt/x540-test/android.sh' | sha256sum -c -
++echo '@MANIFEST@  root/opt/x540-test/x540/SHA256SUMS' | sha256sum -c -
++auth=''
++socket=''
++if [ "$stage" = x11 ]; then
++ if [ "$has_cookie" = 1 ]; then
++  cat >cookie
++  [ -s cookie ] || fail 78 'Empty Xauthority'
++  auth=$dir/cookie
++ fi
++ candidate=/data/local/tmp/.X11-unix/X${display#:}
++ if [ -S "$candidate" ] && [ ! -L "$candidate" ]; then socket=$candidate; fi
++fi
++export dir node stage display socket auth
++export action=inside
++lib=$r/usr/lib/aarch64-linux-gnu
++echo "Entering isolated namespace for $stage on $node"
++rc=0
++"$lib/ld-linux-aarch64.so.1" --library-path "$lib" "$r/usr/bin/unshare" --mount --propagation private /system/bin/sh "$t/android.sh" || rc=$?
++[ "$rc" = 0 ] || fail "$rc" "Namespace or $stage failed with exit $rc"
++[ "$(cat "$t/logs/$stage.process-exit")" = 0 ] && [ "$(cat "$t/logs/$stage.exit")" = 0 ] || fail 65 'Missing proof of completion'
++echo "CHECKED $stage"
+diff --git a/android/runtime.txt b/android/runtime.txt
+new file mode 100644
+index 0000000..cb6e1ea
+--- /dev/null
++++ b/android/runtime.txt
+@@ -0,0 +1,25 @@
++libdrm.so.2 libdrm2 2.4.124-2
++libexpat.so.1 libexpat1 2.9.0-1~deb13u1
++libz.so.1 zlib1g 1:1.3.dfsg+really1.3.1-1+deb13u1
++libzstd.so.1 libzstd1 1.5.7+dfsg-1
++libxcb.so.1 libxcb1 1.17.0-2+b1
++libxcb-randr.so.0 libxcb-randr0 1.17.0-2+b1
++libelf.so.1 libelf1t64 0.192-4
++libdrm_amdgpu.so.1 libdrm-amdgpu1 2.4.124-2
++libxcb-dri3.so.0 libxcb-dri3-0 1.17.0-2+b1
++libxcb-present.so.0 libxcb-present0 1.17.0-2+b1
++libxcb-sync.so.1 libxcb-sync1 1.17.0-2+b1
++libxshmfence.so.1 libxshmfence1 1.3.3-1
++libxcb-xfixes.so.0 libxcb-xfixes0 1.17.0-2+b1
++libstdc++.so.6 libstdc++6 14.2.0-19
++libgcc_s.so.1 libgcc-s1 14.2.0-19
++libXau.so.6 libxau6 1:1.0.11-1
++libXdmcp.so.6 libxdmcp6 1:1.1.5-1
++libX11.so.6 libx11-6 2:1.8.12-1
++libxcb-glx.so.0 libxcb-glx0 1.17.0-2+b1
++libX11-xcb.so.1 libx11-xcb1 2:1.8.12-1
++libXext.so.6 libxext6 2:1.3.4-1+b3
++libXxf86vm.so.1 libxxf86vm1 1:1.1.4-1+b4
++libxcb-shm.so.0 libxcb-shm0 1.17.0-2+b1
++libwayland-client.so.0 libwayland-client0 1.23.1-3
++libffi.so.8 libffi8 3.4.8-2
+diff --git a/android/test b/android/test
+new file mode 100755
+index 0000000..966709d
+--- /dev/null
++++ b/android/test
+@@ -0,0 +1,8 @@
++#!/bin/bash
++set -euo pipefail
++cd "$(dirname "$0")"
++mkdir -p build/test
++java -m jdk.compiler/com.sun.tools.javac.Main -d build/test java/LabProtocol.java tests/ProtocolTest.java
++java -cp build/test org.onelinux.x540lab.ProtocolTest
++python3 -u tests/simulate.py
++python3 -u tests/controller.py
+diff --git a/android/tests/ProtocolTest.java b/android/tests/ProtocolTest.java
+new file mode 100644
+index 0000000..e626fcb
+--- /dev/null
++++ b/android/tests/ProtocolTest.java
+@@ -0,0 +1,37 @@
++package org.onelinux.x540lab;
++import java.nio.file.*;
++import java.util.Arrays;
++
++public final class ProtocolTest {
++    static void check(boolean b){if(!b)throw new AssertionError();}
++    static void bad(Runnable r){
++        try{r.run();}catch(IllegalArgumentException expected){return;}
++        throw new AssertionError("Invalid input accepted");
++    }
++    public static void main(String[] args)throws Exception{
++        String script=Files.readString(Path.of("build/assets/root.sh"));
++        String sid="0123456789abcdef0123456789abcdef";
++        String[] commands={"info","buffers","offscreen","x11","logs","cleanup"};
++        for(String c:commands){
++            for(int i=0;i<=4;i++)for(boolean stop:new boolean[]{false,true})for(boolean session:new boolean[]{false,true}){
++                boolean allowed=LabProtocol.allowed(c,i,stop,session);
++                if(c.equals("logs")||c.equals("cleanup")) check(allowed==session);
++                else check(allowed==(!stop&&i<4&&commands[i].equals(c)&&session==(i>0)));
++            }
++            Files.writeString(Path.of("build/test/"+c),LabProtocol.command(script,c,sid,128,0,c.equals("x11")));
++            if(c.equals("logs")||c.equals("cleanup"))continue;
++            LabProtocol.Result r=new LabProtocol.Result(c);
++            check(!r.ok(0));r.line("CHECKED "+c);check(!r.ok(0));
++            r.line("END "+c+" exit=0");check(!r.ok(0));r.line("CHECKED "+c);
++            check(r.ok(0));check(!r.ok(124));check(!r.ok(1));
++        }
++        check(LabProtocol.supported("SM-X520")&&LabProtocol.supported("SM-A566E")&&!LabProtocol.supported("SM-X526"));
++        bad(()->LabProtocol.command(script,"foo",sid,128,0,false));
++        bad(()->LabProtocol.command(script,"info",sid+";",128,0,false));
++        bad(()->LabProtocol.command(script,"info",sid,127,0,false));
++        bad(()->LabProtocol.command(script,"x11",sid,192,0,false));
++        bad(()->LabProtocol.command(script,"x11",sid,128,1000,false));
++        bad(()->LabProtocol.command(script,"offscreen",sid,128,0,true));
++        System.out.println("PASS stage order, persisted stops, root input validation, evidence and exit gates");
++    }
++}
+diff --git a/android/tests/controller.py b/android/tests/controller.py
+new file mode 100644
+index 0000000..2b31bff
+--- /dev/null
++++ b/android/tests/controller.py
+@@ -0,0 +1,105 @@
++"""Run the real Session class on a host JVM. Android storage and su are local test doubles."""
++import os,subprocess as sp,tempfile
++from pathlib import Path
++assert os.geteuid()!=0
++src={
++'android/os/Handler.java':'''package android.os;
++public class Handler {
++ public Handler(Looper l){}
++ public void post(Runnable r){r.run();}
++ public void postDelayed(Runnable r,int ms){r.run();}
++}''',
++'android/os/Looper.java':'package android.os; public class Looper {public static Looper getMainLooper(){return null;}}',
++'android/os/Build.java':'package android.os; public class Build {public static String MODEL="SM-X520",DISPLAY="fixture";}',
++'android/net/Uri.java':'package android.net; public class Uri {}',
++'android/content/Context.java':'''package android.content;
++import java.io.*;
++public class Context {
++ public static final int MODE_PRIVATE=0;
++ public final SharedPreferences p=new SharedPreferences();
++ public Context getApplicationContext(){return this;}
++ public SharedPreferences getSharedPreferences(String k,int x){return p;}
++ public File getFilesDir(){return new File(".");}
++ public Context getAssets(){return this;}
++ public Context getContentResolver(){return this;}
++ public InputStream open(String name)throws IOException{return new FileInputStream("assets/"+name);}
++ public OutputStream openOutputStream(android.net.Uri u,String flags)throws IOException{return new FileOutputStream("export.txt");}
++}''',
++'android/content/SharedPreferences.java':'''package android.content;
++import java.util.*;
++public class SharedPreferences {
++ Map<String,Object> data=new HashMap<>();
++ public String getString(String k,String d){return (String)data.getOrDefault(k,d);}
++ public boolean getBoolean(String k,boolean d){return (Boolean)data.getOrDefault(k,d);}
++ public int getInt(String k,int d){return (Integer)data.getOrDefault(k,d);}
++ public Editor edit(){return new Editor();}
++ public class Editor{
++  Map<String,Object> edits=new HashMap<>();boolean clear=false;
++  public Editor putString(String k,String v){edits.put(k,v);return this;}
++  public Editor putBoolean(String k,boolean v){edits.put(k,v);return this;}
++  public Editor putInt(String k,int v){edits.put(k,v);return this;}
++  public Editor clear(){clear=true;return this;}
++  public boolean commit(){if(clear)data.clear();data.putAll(edits);return true;}
++  public void apply(){commit();}
++ }
++}''',
++'Check.java':'''package org.onelinux.x540lab;
++import android.content.Context;
++import java.nio.file.*;
++import java.util.concurrent.*;
++public final class Check {
++ static void require(boolean v){if(!v)throw new AssertionError();}
++ static void run(Session s,String stage)throws Exception {
++  CountDownLatch latch=new CountDownLatch(1);
++  s.listener=()->{if(!s.busy)latch.countDown();};
++  s.start(stage,128,0);
++  require(latch.await(20,TimeUnit.SECONDS));
++ }
++ public static void main(String[] args)throws Exception{
++  Context ctx=new Context();
++  Session s=Session.get(ctx);
++  s.start("buffers",128,0);require(!s.busy && !s.exists());
++  run(s,"info");
++  require(s.exists() && s.passed()==1 && !s.blocked());
++  run(s,"buffers");require(s.passed()==2);
++  run(s,"offscreen");require(s.blocked() && s.passed()==2);
++  s.start("x11",128,0);require(!s.busy);
++  s.start("offscreen",128,0);require(!s.busy);
++  run(s,"logs");require(s.blocked() && s.recent().contains("fixture-device-log"));
++  CountDownLatch export=new CountDownLatch(1);
++  s.save(null,msg->export.countDown());
++  require(export.await(5,TimeUnit.SECONDS));
++  require(Files.readString(Path.of("export.txt")).contains("Root exit=124"));
++  run(s,"cleanup");require(!s.exists() && s.passed()==0 && s.hasLog());
++  require(Files.readAllLines(Path.of("calls")).equals(java.util.List.of("info","buffers","offscreen","logs","cleanup")));
++  System.out.println("PASS JVM controller, full binary pipe, failure lockout, no retries, recovery, export and cleanup");
++  System.exit(0);
++ }
++}'''
++}
++with tempfile.TemporaryDirectory() as tmp:
++    t=Path(tmp)
++    (t/'assets').symlink_to(Path('build/assets').resolve())
++    for name,value in src.items():
++        p=t/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(value)
++    exe=t/'su'
++    exe.write_text("""#!/usr/bin/env python3
++# Never evaluate a root command. Record only the action and validate its binary stream.
++import re,sys,hashlib
++from pathlib import Path
++assert sys.argv[1]=='-c'
++stage=re.search(r'^stage=([a-z0-9]+)$',sys.argv[2],re.M)[1]
++with open('calls','a') as f:f.write(stage+'\\n')
++data=sys.stdin.buffer.read()
++if stage=='info':
++ assert len(data)>38000000
++ assert hashlib.sha256(data).hexdigest() in sys.argv[2]
++else:assert not data
++if stage=='offscreen':print('STOP simulated timeout');sys.exit(124)
++if stage=='logs':print('fixture-device-log');print('LOGS end')
++elif stage=='cleanup':print('CLEAN done')
++else:print('END '+stage+' exit=0');print('CHECKED '+stage)
++""")
++    exe.chmod(0o700)
++    sp.run(['java','-m','jdk.compiler/com.sun.tools.javac.Main','-d',tmp,'java/Session.java','java/LabProtocol.java',*[str(t/n) for n in src]],check=True)
++    sp.run(['java','-cp',tmp,'org.onelinux.x540lab.Check'],cwd=tmp,env=dict(os.environ,PATH=tmp+':'+os.environ['PATH']),check=True,timeout=40)
+diff --git a/android/tests/simulate.py b/android/tests/simulate.py
+new file mode 100644
+index 0000000..daf043d
+--- /dev/null
++++ b/android/tests/simulate.py
+@@ -0,0 +1,77 @@
++# SPDX-License-Identifier: MIT
++"""Unprivileged Linux only. Replay APK stdin, root session and actual validation runner with stubbed device calls."""
++import os,subprocess,tempfile,hashlib,tarfile,io,zipfile,shlex
++from pathlib import Path
++assert os.geteuid()!=0,'Run host tests without root'
++build=Path('build')
++apk=zipfile.ZipFile(build/'X540-Lab-alpha1.apk')
++bundle=apk.read('assets/bundle.tar')
++shell=apk.read('assets/root.sh').decode()
++assert shell==(build/'assets/root.sh').read_text() and '@BUNDLE@' not in shell
++assert not any(n.startswith('lib/') for n in apk.namelist())
++assert apk.read('classes.dex').startswith(b'dex\n')
++with tarfile.open(fileobj=io.BytesIO(bundle)) as f:
++    assert f.getnames()==['base.gz','payload.gz']
++    for n in f.getnames():
++        assert hashlib.sha256(f.extractfile(n).read()).hexdigest() in shell
++print('PASS APK dex, assembly, pinned ARM64 archive digests')
++with tempfile.TemporaryDirectory() as work:
++    w=Path(work)
++    sid='0123456789abcdef0123456789abcdef'
++    tree=w/('x540-app-'+sid)
++    kit=tree/'root/opt/x540-test'
++    boot=w/'boot-id'
++    boot.write_text('fixture-boot')
++    enforced=w/'enforcing'
++    enforced.write_text('1')
++    (w/'outside').write_text('preserve')
++    def simulate(stage,rc,stdin=b'',policy='Enforcing',model='SM-X520',uid='0',device=True):
++        cmd=(build/'test'/stage).read_text()
++        assert cmd.endswith(shell)
++        subprocess.run(['sh','-n'],input=cmd.encode(),check=True)
++        cmd=cmd.replace('/data/local/tmp',work).replace('/proc/sys/kernel/random/boot_id',str(boot))
++        cmd=cmd.replace('/sys/fs/selinux/enforce',str(enforced)).replace('/dev/dri/renderD$number','/dev/null' if device else '/no-render-node')
++        cmd=cmd.replace('/system/bin:/system/xbin:/vendor/bin','/usr/bin:/bin')
++        cmd=cmd.replace('$(id -u)',uid).replace('$(uname -m)','aarch64').replace('= 0:700 ]','= '+str(os.getuid())+':700 ]')
++        cmd=cmd.replace('set -eu','set -eu\ngetprop(){ echo '+model+'; }\ngetenforce(){ echo '+policy+'; }')
++        # Run the included namespace script's guards, stopping before any mount.
++        # The real shader, buffer and DRI3 executables never run in this fixture.
++        boundary='"$lib/ld-linux-aarch64.so.1" --library-path "$lib" "$r/usr/bin/unshare" --mount --propagation private /system/bin/sh "$t/android.sh"'
++        assert cmd.count(boundary)==1
++        cmd=cmd.replace(boundary,'python3 '+shlex.quote(str(Path('tests/stub.py').resolve())))
++        assert '/system/bin/sh' not in cmd and '/data/local/tmp' not in cmd
++        res=subprocess.run(['sh','-c',cmd],input=stdin,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=40)
++        text=res.stdout.decode()
++        assert res.returncode==rc,(stage,res.returncode,rc,text[-1100:])
++        return text
++    assert 'Temporary root denied' in simulate('info',77,uid='2000')
++    assert 'Unsupported device' in simulate('info',77,model='SM-X710')
++    assert 'Keep SELinux' in simulate('info',77,policy='Permissive')
++    assert 'Missing /no-render-node' in simulate('info',66,device=False)
++    assert not tree.exists()
++    print('PASS root, model, enforcing and missing-device guards')
++    simulate('info',1,b'tampered')
++    assert not (tree/'root').exists()
++    assert 'CLEAN done' in simulate('cleanup',0)
++    print('PASS damaged stdin refused before extraction')
++    result=simulate('info',0,bundle)
++    assert 'CHECKED info' in result and 'END info exit=0' in result
++    assert (tree/'root/usr/bin/unshare').is_file()
++    subprocess.run(['sha256sum','-c','--quiet','SHA256SUMS'],cwd=kit/'x540',check=True)
++    assert 'Missing prerequisite' in simulate('offscreen',2)
++    assert 'CHECKED buffers' in simulate('buffers',0)
++    assert 'CHECKED offscreen' in simulate('offscreen',0)
++    assert 'CHECKED x11' in simulate('x11',0,b'private-test-cookie')
++    output=simulate('logs',0)
++    assert 'private-test-cookie' not in output and not (tree/'cookie').exists()
++    assert 'results.tsv' in output and 'android.txt' in output and 'LOGS end' in output
++    assert (kit/'logs/display').read_text()==':0\n'
++    print('PASS verified extraction, namespace preconditions, all four simulated stages, log recovery and cookie removal')
++    (tree/'.active').mkdir()
++    assert 'Busy' in simulate('cleanup',75)
++    boot.write_text('new-boot')
++    assert 'Boot or node changed' in simulate('x11',75)
++    assert 'CLEAN done' in simulate('cleanup',0)
++    assert not tree.exists() and (w/'outside').read_text()=='preserve'
++    assert 'CLEAN absent' in simulate('cleanup',0)
++    print('PASS busy cleanup refusal, reboot gate and scoped deletion')
+diff --git a/android/tests/stub.py b/android/tests/stub.py
+new file mode 100644
+index 0000000..2de8f69
+--- /dev/null
++++ b/android/tests/stub.py
+@@ -0,0 +1,36 @@
++# SPDX-License-Identifier: MIT
++import os,subprocess,sys
++from pathlib import Path
++root=Path(os.environ['dir'])
++kit=root/'root/opt/x540-test'
++assert os.geteuid()!=0 and root.name=='x540-app-0123456789abcdef0123456789abcdef'
++assert os.environ['action']=='inside'
++inside=(kit/'android.sh').read_text()
++assert 'mount -o bind /proc' in inside
++inside=inside.split('mount -o bind /proc')[0]
++inside=inside.replace('$(id -u)','0').replace('$(getprop ro.product.model)','SM-X520').replace('$(getenforce)','Enforcing')
++inside=inside.replace('= 0:700 ]','= '+str(os.getuid())+':700 ]').replace('/data/local/tmp/',str(root.parent)+'/')
++inside=inside.replace('/system/bin:/system/xbin:/vendor/bin','/usr/bin:/bin')
++assert '\nmount ' not in inside
++subprocess.run(['sh','-c',inside],check=True)
++if os.environ['stage']=='x11':assert (root/'cookie').read_bytes()==b'private-test-cookie'
++val=(kit/'validate').read_text()
++val=val.replace('/sys/fs/selinux/enforce',str(root.parent/'enforcing')).replace('= aarch64 ]','= '+os.uname().machine+' ]')
++val=val.replace('/dev/dri/renderD[0-9][0-9][0-9]','/dev/null').replace('/proc/sys/kernel/random/boot_id',str(root.parent/'boot-id'))
++val=val.replace('"$base/probe"','"$base/stub-probe"')
++(kit/'mock').write_text(val)
++probe=kit/'stub-probe'
++probe.write_text("""#!/bin/sh
++echo 'OK amdgpu_device_deinitialize(dev)'
++echo 'OK amdgpu_cs_ctx_free(ctx)'
++echo 'GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49, simulated)'
++echo 'GLSL 330 compiled and linked'
++echo 'GL fence result=0x911c'
++echo '4096 pixels correct'
++echo 'DRI3 provider matched /dev/null (fixture)'
++echo 'GLX swap and XGetImage verified'
++""")
++probe.chmod(0o700)
++os.chdir(kit)
++os.environ.update(X540_NODE='/dev/null',X540_MODEL='SM-X520',DISPLAY=os.environ['display'])
++os.execv('/bin/sh',['sh','mock',os.environ['stage']])
+diff --git a/android/unpack-input.py b/android/unpack-input.py
+new file mode 100644
+index 0000000..e781b85
+--- /dev/null
++++ b/android/unpack-input.py
+@@ -0,0 +1,12 @@
++# SPDX-License-Identifier: MIT
++"""Extract just the expected Ubuntu archive from the supplied local signed APK."""
++import hashlib,io,sys,tarfile,zipfile
++from pathlib import Path
++with zipfile.ZipFile(sys.argv[1]) as apk:
++    with tarfile.open(fileobj=io.BytesIO(apk.read('assets/bundle.tar'))) as tar:
++        base=tar.extractfile('base.gz').read()
++if hashlib.sha256(base).hexdigest()!='a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2':
++    raise SystemExit('Incorrect Ubuntu archive')
++out=Path('inputs/ubuntu-base-24.04.5-base-arm64.tar.gz')
++out.parent.mkdir(exist_ok=True)
++out.write_bytes(base)
