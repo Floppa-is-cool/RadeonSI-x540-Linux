@@ -1,0 +1,56 @@
+HOST CONTROL ONLY: software correctly rejected by native predicate
+PASS texture complete
+PASS stop texture INJECT_LAST
+PASS stop texture INJECT_TILE
+HOST CONTROL ONLY: software correctly rejected by native predicate
+PASS target complete
+PASS stop target INJECT_LAST
+PASS stop target INJECT_TILE
+PASS stop target INJECT_TIMEOUT
+ld.so (Ubuntu GLIBC 2.39-0ubuntu8.8) stable release version 2.39.
+PASS ARM64 loader sample
+PASS ARM64 loader mount-private
+PASS ARM64 loader x540/bin/device
+PASS ARM64 loader x540/lib/dri/radeonsi_dri.so
+Probe highest glibc requirement GLIBC_2.34
+PASS ARM64 mawk accepts texture evidence and rejects missing tile
+PASS ARM64 mawk accepts target evidence and rejects missing tile
+PASS ARM64 /dev/null refused before drawing
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): false
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Signer #1 certificate SHA-256 digest: 7f3b25d50925a69d1806f2c7612ca3bf253a15ee03149c8c4f90e470d99f9049
+PASS stage order, persisted stops, root input validation, evidence and exit gates
+PASS APK dex, assembly, pinned ARM64 archive digests
+PASS root, model, enforcing and missing-device guards
+PASS damaged stdin refused before extraction
+PASS namespace failure before chroot, saved mount log, no GPU access
+PASS verified extraction, namespace preconditions, four simulated stages and log recovery
+PASS busy cleanup refusal, reboot gate and scoped deletion
+PASS JVM controller, full binary pipe, failure lockout, no retries, recovery, export and cleanup
+PASS stopped without retry info exit 42
+PASS stopped without retry buffers exit 42
+PASS stopped without retry texture exit 42
+PASS stopped without retry target exit 42
+PASS stopped without retry target hang 124
+PASS stopped without retry info falsepass 65
+PASS stopped without retry buffers falsepass 65
+PASS stopped without retry texture falsepass 65
+PASS stopped without retry target falsepass 65
+PASS individual stages, ordering and repeat suppression
+PASS interrupted stage blocked
+PASS permissive SELinux refused before opening device
+PASS rejected altered evidence FENCE producer
+PASS rejected altered evidence ARIEL CB0 linear=1
+PASS rejected altered evidence i=$((i+1))
+PASS rejected altered evidence PASS image
+PASS rejected altered evidence staging=0
+PASS rejected altered evidence stride=256
+PASS rejected altered evidence result=0'
+PASS rejected altered evidence FENCE sample result=0x911c
+PASS rejected altered evidence PASS tile
+PASS rejected altered evidence GL_RENDERER=Samsung
+PASS rejected altered evidence PASS $1 complete

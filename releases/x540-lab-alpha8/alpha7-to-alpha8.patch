@@ -1,0 +1,1020 @@
+diff --git a/README.md b/README.md
+index 9722e44..6c50f94 100644
+--- a/README.md
++++ b/README.md
+@@ -1,7 +1,7 @@
+ # RadeonSI-x540-Linux
+ 
+-[Download X540 Lab Alpha 7](releases/x540-lab-alpha7/X540-Lab-alpha7.apk) · [Checksums and patch](releases/x540-lab-alpha7/) · [Tablet guide](X540-Lab/README.md) · [Evidence](repeat/README.md)
++[Download X540 Lab Alpha 8](releases/x540-lab-alpha8/X540-Lab-alpha8.apk) · [Checksums and patch](releases/x540-lab-alpha8/) · [Tablet guide](X540-Lab/README.md) · [Evidence](scale/README.md)
+ 
+-This development branch tests eight synchronized offscreen frames on SM-X520 X520XXUBDZJA with the unchanged native exp1.4 RadeonSI driver. Alpha 7 passed offline checks. Physical Alpha 7 results are pending.
++The SM-X520 owner verified eight changing 64×64 frames with all 32,768 pixels correct on Alpha 7. Alpha 8 uses the same native exp1.4 RadeonSI driver for a 256×256 texture and render target experiment. It passed host checks and awaits physical testing.
+ 
+-The owner reported successful Alpha 6 hardware rendering and a static Xvfb-to-X4FB CPU copy. External GLX, Android presentation and full desktop acceleration remain unverified. [Preserved Alpha 6 branch](https://github.com/Floppa-is-cool/RadeonSI-x540-Linux/tree/x540-lab-alpha6) · [Alpha 5 driver](releases/x540-lab-alpha5/) · [Compute-clear investigation](exp1.4/) · [Credits](X540-Lab/SOURCES.md)
++[Preserved Alpha 7 branch](https://github.com/Floppa-is-cool/RadeonSI-x540-Linux/tree/x540-lab-alpha7) · [Alpha 6 bridge](bridge/) · [Alpha 5 driver](releases/x540-lab-alpha5/) · [Compute-clear investigation](exp1.4/) · [Credits](X540-Lab/SOURCES.md)
+diff --git a/X540-Lab/AndroidManifest.xml b/X540-Lab/AndroidManifest.xml
+index 488dbb5..0a393e0 100644
+--- a/X540-Lab/AndroidManifest.xml
++++ b/X540-Lab/AndroidManifest.xml
+@@ -1,8 +1,8 @@
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+-    package="org.onelinux.x540lab" android:versionCode="7" android:versionName="1.0-alpha7">
++    package="org.onelinux.x540lab" android:versionCode="8" android:versionName="1.0-alpha8">
+     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
+     <application android:allowBackup="false" android:debuggable="false" android:usesCleartextTraffic="false"
+-        android:icon="@drawable/chip" android:label="X540 Lab α7" android:theme="@style/Lab">
++        android:icon="@drawable/chip" android:label="X540 Lab α8" android:theme="@style/Lab">
+         <activity android:name="org.onelinux.x540lab.MainActivity" android:exported="true" android:launchMode="singleTop"
+             android:windowSoftInputMode="adjustResize">
+             <intent-filter>
+diff --git a/X540-Lab/README.md b/X540-Lab/README.md
+index df27c53..7803c9f 100644
+--- a/X540-Lab/README.md
++++ b/X540-Lab/README.md
+@@ -1,26 +1,26 @@
+-# X540 Lab Alpha 7
++# X540 Lab Alpha 8
+ 
+-This build tests bounded frame reuse on the **SM-X520, X520XXUBDZJA, renderD128**. It uses the unchanged exp1.4 RadeonSI driver from Alpha 5 and 6. The app ID is org.onelinux.x540lab.alpha7. A new private test key signs this separate app. Keep Alpha 6 for its own logs and cleanup. [Earlier six-stage instructions](https://github.com/Floppa-is-cool/RadeonSI-x540-Linux/blob/c59b9e4884fee4b0ad08b578935cbd8d367791e7/X540-Lab/README.md).
++This diagnostic runs on **SM-X520 X520XXUBDZJA, renderD128** using temporary root and SELinux enforcing. It installs alongside Alpha 7 as org.onelinux.x540lab.alpha8 and uses the same signing certificate. The private chroot contains Ubuntu Base 24.04.5 ARM64 and the verified exp1.4 RadeonSI libraries. It runs offscreen. No X server or visible image is expected.
+ 
+ ## Tablet check
+ 
+-1. Save your work. Keep Android SELinux enforcing and at least 500 MiB free. A GPU fault can freeze or reboot the tablet. If a prior GPU test hung, do not start another. A failure to connect to external display 0 alone happens before GLX drawing. Export the Alpha 6 log and remove its idle test environment with Alpha 6. Keep OneLinux-FE closed.
+-2. Check the [APK checksum](../releases/x540-lab-alpha7/SHA256SUMS), install X540 Lab α7 and keep it open. It needs existing temporary root through su with binary stdin. It requests no Android manifest permissions. Never change device permissions or security policy for this test.
+-3. Tap **Run device info**, then **Continue**. Grant temporary root for this check only. Wait for device info to pass with ELIGIBILITY failures=0, END info exit=0 and Root exit=0 with evidence=true.
+-4. Only after success, tap **Test buffers**. This separately confirms this boot's GTT, USWC, VA, PRIME sharing, sync objects and a real guarded graphics COPY_DATA submission. Wait for PASS GFX COPY_DATA fence and guarded readback, END buffers exit=0 and successful root evidence.
+-5. Only after success, tap **Test 8 frames** once. It opens one GBM/EGL desktop GL context, checks upload and graphics clear once, then draws eight patterns. No external X server, bridge, desktop session or on-screen picture is expected. Success requires PASS reuse frames=8 pixels=32768, END frames exit=0 and Root exit=0 with evidence=true. Stop there.
+-6. Tap **Export log**. Inspect x540-logs.txt for private details before sharing it. Use **Recover logs** if needed, which requests root and runs no GPU test. Remove the test environment with Alpha 7 only while idle after saving the results.
++1. Save your work and keep 500 MiB free. A GPU fault can freeze Android. If a prior GPU test hung, stop. Export Alpha 7's log, then use **Remove test environment** in Alpha 7 while idle. Keep OneLinux-FE closed.
++2. Check the [APK checksum](../releases/x540-lab-alpha8/SHA256SUMS). Install and open X540 Lab α8. Keep it in the foreground. Grant temporary root only for the requested operations. Each test needs a separate tap and confirmation.
++3. **Run device info** checks the current device and boot. Require zero eligibility failures.
++4. **Test buffers** runs the guarded graphics copy and fence in this fresh session.
++5. **Test textures** checks the uploaded 64×64 and 256×256 textures. After a successful result, export the log.
++6. **Test render target** draws to a 256×256 texture and checks all 65,536 pixels. Export the log again. Share the latest transcript after reviewing it for private information.
+ 
+-At any failure, hang, timeout or visual instability, stop immediately. Do not retry. Keep the last BEGIN, first FAIL or STOP, exit code and preceding evidence. Exit 65 can mean incomplete evidence even after a zero process exit. The app saves a stop marker before root. A timeout does not guarantee a kernel call ended. If Android reboots, only recover logs and clean up once idle. Do not clear app data or uninstall before cleanup.
++Continue only after the current stage passes, with END exit=0, CHECKED and Root exit=0 evidence=true. Stop on any failure, freeze or corruption. Do not retry. Keep the last BEGIN, first FAIL or STOP, exit code and preceding evidence. A timeout does not guarantee a kernel call ended. **Recover logs** needs temporary root and runs no GPU test. **Export log** works without root. Remove the environment with the owning app only while idle after saving logs. Preserve SELinux and device permissions.
+ 
+ ## Rebuild from source
+ 
+-Use the full x540-lab-alpha7 branch or apply the source overlay or patch once to c59b9e4884fee4b0ad08b578935cbd8d367791e7. Run from the repository root as an unprivileged user on Debian 13 amd64 with Bash, GCC, glibc development headers, Mesa EGL/GL host runtime and software control, coreutils, curl, dpkg-deb, Python 3, patch, GNU tar, xz, unzip, zip, OpenSSL and JDK 21. Use Android SDK platform 35 and build-tools 35.0.0, with ANDROID_HOME set. See SDK.sha256. Use a short path without spaces.
++Use the full x540-lab-alpha8 branch or apply the source overlay or patch once to 8d4a30c3fccbc4ad1b2dc546c6c054ad71fafcea. Run from the repository root as an unprivileged user on Debian 13 amd64 with Bash, GCC, glibc development headers, Mesa EGL/GL host runtime and software control, coreutils, curl, dpkg-deb, Python 3, patch, GNU tar, xz, unzip, zip, OpenSSL and JDK 21. Use Android SDK platform 35 and build-tools 35.0.0, with ANDROID_HOME set. See SDK.sha256. Use a short path without spaces.
+ 
+     B=$(mktemp -d)
+     bash repeat/toolchain "$B"
+-    bash repeat/build "$B"
++    bash scale/build "$B"
+ 
+-Reuse an existing verified Noble cross directory by skipping the first two commands and pointing B to it. The toolchain script uses the original package locks. A debs directory populated with previously verified input archives allows offline builds. The app is X540-Lab/build/X540-Lab-alpha7.apk. The ignored build directory contains private signing material. Use LAB_KEYSTORE with LAB_PASSWORD to supply a key with alias lab. Never distribute the private key. APK timestamps and signatures may differ. The payload hash is listed in the [report](../repeat/README.md).
++Reuse an existing verified Noble cross directory by skipping the first two commands and pointing B to it. The toolchain script uses the original package locks. A debs directory populated with previously verified input archives allows offline builds. The app is X540-Lab/build/X540-Lab-alpha8.apk. The ignored build directory contains private signing material. Use LAB_KEYSTORE with LAB_PASSWORD to supply a key with alias lab. Never distribute the private key. APK timestamps and signatures may differ. The payload hash is listed in the [report](../scale/README.md).
+ 
+-The build checks Alpha 5 and 6 archives and compares the full driver directories. It extracts the previously pinned Ubuntu Base, applies repeat/frames.patch to a private copy of exp1.3/render.c and compiles only the standalone test. It runs a host control, ARM64 user-mode loader and negative tests, Android packaging, JVM and simulated root tests. The host control is excluded from the tablet payload. The older bridge/ and validation/ ADB kit describe Alpha 6. Use repeat/build for this APK. See [component notices](SOURCES.md).
++The build checks Alpha 5 and 6 archives and compares the full driver directories. It extracts the previously pinned Ubuntu Base, compiles scale/texture.c and packages the standalone probe. It runs a host control, ARM64 user-mode loader and negative tests, Android packaging, JVM and simulated root tests. The host control is excluded from the tablet payload. The older bridge/ and validation/ ADB kit describe Alpha 6. Use scale/build for this APK. See [component notices](SOURCES.md).
+diff --git a/X540-Lab/build-apk b/X540-Lab/build-apk
+index e856996..957a711 100755
+--- a/X540-Lab/build-apk
++++ b/X540-Lab/build-apk
+@@ -14,7 +14,7 @@ work=$(mktemp -d build/compile.XXXXXXXX)
+ mkdir -p "$work"/{classes,gen,dex}
+ python3 inputs.py "${1:-inputs/ubuntu-base-24.04.5-base-arm64.tar.gz}" "${2:-inputs/X540-validation-alpha.zip}"
+ "$tools/aapt2" compile --dir res -o "$work/res.zip"
+-"$tools/aapt2" link --rename-manifest-package org.onelinux.x540lab.alpha7 -I "$platform" --manifest AndroidManifest.xml --java "$work/gen" -A build/assets -0 tar -o "$work/app.apk" "$work/res.zip"
++"$tools/aapt2" link --rename-manifest-package org.onelinux.x540lab.alpha8 -I "$platform" --manifest AndroidManifest.xml --java "$work/gen" -A build/assets -0 tar -o "$work/app.apk" "$work/res.zip"
+ java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform:$tools/core-lambda-stubs.jar" -d "$work/classes" java/*.java "$work"/gen/org/onelinux/x540lab/R.java
+ "$tools/d8" --release --min-api 29 --lib "$platform" --output "$work/dex" "$work"/classes/org/onelinux/x540lab/*.class
+ zip -qj "$work/app.apk" "$work/dex/classes.dex"
+@@ -26,7 +26,7 @@ if [ ! -f "$keystore" ];then
+  keytool -genkeypair -keystore "$keystore" -storepass:env LAB_PASSWORD -alias lab -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=X540 Lab private alpha'
+ fi
+ if [ -z "${LAB_PASSWORD:-}" ];then export LAB_PASSWORD=$(cat build/local.password);fi
+-apk=build/X540-Lab-alpha7.apk
++apk=build/X540-Lab-alpha8.apk
+ "$tools/apksigner" sign --ks "$keystore" --ks-pass env:LAB_PASSWORD --v4-signing-enabled false --out "$apk" "$work/aligned.apk"
+ "$tools/apksigner" verify --verbose --print-certs "$apk"
+ "$tools/zipalign" -c -p 4 "$apk"
+diff --git a/X540-Lab/java/LabProtocol.java b/X540-Lab/java/LabProtocol.java
+index 7cb7fb4..cf3a189 100644
+--- a/X540-Lab/java/LabProtocol.java
++++ b/X540-Lab/java/LabProtocol.java
+@@ -4,7 +4,7 @@ package org.onelinux.x540lab;
+ import java.util.Arrays;
+ 
+ final class LabProtocol {
+-    static final String[] STAGES = {"info", "buffers", "frames"};
++    static final String[] STAGES = {"info", "buffers", "texture", "target"};
+     static boolean supported(String model) {
+         return "SM-X520".equals(model);
+     }
+@@ -24,12 +24,12 @@ final class LabProtocol {
+         boolean summary;
+         Result(String s) {stage=s;}
+         void line(String s) {
+-            if(s.equals("PASS reuse frames=8 pixels=32768"))summary=true;
++            if(s.equals("PASS "+stage+" complete"))summary=true;
+             if (s.equals("END "+stage+" exit=0")) end=true;
+             if (s.equals("CHECKED "+stage) && end) checked=true;
+             if (stage.equals("cleanup") && (s.equals("CLEAN done") || s.equals("CLEAN absent"))) checked=true;
+             if (stage.equals("logs") && s.equals("LOGS end")) checked=true;
+         }
+-        boolean ok(int code) {return code == 0 && checked && (!stage.equals("frames") || summary);}
++        boolean ok(int code) {return code == 0 && checked && (!(stage.equals("texture") || stage.equals("target")) || summary);}
+     }
+ }
+diff --git a/X540-Lab/java/MainActivity.java b/X540-Lab/java/MainActivity.java
+index 78fd1e6..dea0a1f 100644
+--- a/X540-Lab/java/MainActivity.java
++++ b/X540-Lab/java/MainActivity.java
+@@ -15,10 +15,10 @@ public final class MainActivity extends Activity {
+         MUTED=0xffadc0d3,FAINT=0xff849bb2,MINT=0xff64e2cb,DARK=0xff0e3639,GOLD=0xffffc786,
+         RED=0xffff9a96,FAIL=0xff44272e,BLUE=0xff93bff7;
+     private static final int MATCH=-1, WRAP=-2;
+-    private static final String[] TITLES={"Device info","Buffers & sync","Frame reuse"};
++    private static final String[] TITLES={"Device info","Buffers & sync","Texture sampling","Render to texture"};
+     private static final String[] DETAILS={"SGPU identity, memory and firmware","GTT USWC, PRIME and GPU copy",
+-        "8 worker uploads, fences and pixel checks"};
+-    private final TextView[] badges=new TextView[3],indices=new TextView[3];
++        "64×64 and 256×256 uploads","256×256 shader draw and readback"};
++    private final TextView[] badges=new TextView[4],indices=new TextView[4];
+     private Session s;
+     private TextView status,count,console,device,logState;
+     private Button run,logs,save,clean;
+@@ -86,7 +86,7 @@ public final class MainActivity extends Activity {
+         add(head,chip,dp(46),dp(46),0,0);
+         LinearLayout name=box(1);name.setPadding(dp(13),0,0,0);
+         put(name,text("X540 Lab",25,INK,true),0);put(name,text("RadeonSI  /  exp1.4",13,MUTED,false),0);
+-        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  07",GOLD,0xff392f26),WRAP,WRAP,0,0);
++        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  08",GOLD,0xff392f26),WRAP,WRAP,0,0);
+         put(main,head,0);
+         LinearLayout hw=box(0);
+         device=text("",14,INK,true);add(hw,device,0,WRAP,0,1);
+@@ -100,7 +100,7 @@ public final class MainActivity extends Activity {
+         }else{put(columns,left,0);put(columns,right,14);}
+         LinearLayout title=box(0);add(title,text("Hardware checks",19,INK,true),0,WRAP,0,1);
+         count=text("",13,MINT,true);add(title,count,WRAP,WRAP,0,0);put(left,title,0);
+-        for(int i=0;i<3;i++){
++        for(int i=0;i<4;i++){
+             View divider=new View(this);divider.setBackgroundColor(LINE);add(left,divider,MATCH,dp(1),13,0);
+             LinearLayout row=box(0);
+             indices[i]=tag("0"+(i+1),FAINT,LINE);pad(indices[i],0,0);
+@@ -141,8 +141,8 @@ public final class MainActivity extends Activity {
+     private void render(){
+         int n=s.passed();boolean stopped=s.blocked()&&!s.busy;
+         device.setText(Build.MODEL+"  •  Android "+Build.VERSION.RELEASE+"\nrenderD"+node+"    /    X520XXUBDZJA only");
+-        count.setText(n+" / 3 passed");
+-        for(int i=0;i<3;i++){
++        count.setText(n+" / 4 passed");
++        for(int i=0;i<4;i++){
+             boolean active=i==n && supported;
+             boolean working=s.busy&&LabProtocol.STAGES[i].equals(s.action);
+             int color=i<n?MINT:working?GOLD:active&&s.blocked()?RED:active?BLUE:FAINT;
+@@ -153,9 +153,9 @@ public final class MainActivity extends Activity {
+         status.setTextColor(stopped?RED:s.busy?GOLD:MUTED);
+         status.setText(!supported?"Requires the ARM64 Galaxy Tab S10 FE SM-X520.":
+             s.busy?"Running "+s.action+"… Keep the app open.":s.status());
+-        boolean ready=supported&&!s.busy&&!stopped&&n<3;
++        boolean ready=supported&&!s.busy&&!stopped&&n<4;
+         run.setText(!supported?"Unsupported device":s.busy?"Working…":stopped?"Session stopped":
+-                n==3?"Checks complete":new String[]{"Run device info","Test buffers","Test 8 frames"}[n]);
++                n==4?"Checks complete":new String[]{"Run device info","Test buffers","Test textures","Test render target"}[n]);
+         run.setTextColor(ready?BG:MUTED);run.setBackground(shape(ready?MINT:LINE,14));
+         enable(run,ready);
+         enable(save,s.hasLog());enable(logs,s.exists()&&!s.busy);enable(clean,s.exists()&&!s.busy);
+@@ -170,12 +170,13 @@ public final class MainActivity extends Activity {
+         }
+     }
+     private void confirm(){
+-        int i=s.passed(); if(i>=3 || s.busy || s.blocked() || !supported)return;
++        int i=s.passed(); if(i>=4 || s.busy || s.blocked() || !supported)return;
+         if(i==0 && getFilesDir().getUsableSpace()<500L*1024*1024){note("Free at least 500 MiB before starting.");return;}
+         String[] messages={
+             "Allow temporary root to unpack a private Ubuntu environment under /data/local/tmp and query renderD"+node+". This stage does not draw. Save work before starting.",
+             "First GPU submission. Copy four bytes on the graphics ring and check the fence and memory. Android may freeze or reboot. Save work and review the info log first.",
+-            "Run eight sequential draws on one 64×64 target. Each frame has a new worker upload, a fence and a full pixel check. A GPU fault may freeze or reboot Android. Continue only after a clean buffer test."};
++            "Sample two uploaded textures with a shader and compare every pixel. A GPU fault may freeze or reboot Android. Continue only after a clean buffer test.",
++            "Draw to a 256×256 texture and check all 65,536 pixels. Stop on any instability. Continue only after both texture checks passed."};
+         new AlertDialog.Builder(this).setTitle(TITLES[i]).setMessage(messages[i]+"\n\nOnly this check will run.")
+             .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->start(LabProtocol.STAGES[i])).show();
+     }
+diff --git a/X540-Lab/java/Session.java b/X540-Lab/java/Session.java
+index 3f63e9d..9117c59 100644
+--- a/X540-Lab/java/Session.java
++++ b/X540-Lab/java/Session.java
+@@ -103,7 +103,7 @@ final class Session {
+             LabProtocol.Result result=new LabProtocol.Result(name);
+             int code=-1;
+             try{
+-                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 7 =====");
++                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 8 =====");
+                 write(Build.MODEL+"  "+Build.DISPLAY+"  renderD"+chosen);
+                 write("Requesting temporary root");
+                 code=run(args+script(),result);
+@@ -127,7 +127,8 @@ final class Session {
+                 else if(name.equals("logs"))message="Device logs appended. Export the transcript.";
+                 else if(name.equals("info"))message="Device info passed. Review the log before continuing.";
+                 else if(name.equals("buffers"))message="Buffers passed. GPU drawing is still untested.";
+-                else message="Eight frames passed. All 32,768 draw pixels matched. Export the log.";
++                else if(name.equals("texture"))message="Both texture sizes passed. Save the log before testing the render target.";
++                else message="Render target passed. All 65,536 pixels matched. Export the log.";
+                 if(!edit.putString("status",message).commit()){
+                     prefs.edit().putBoolean("stop",true).putString("status","Cannot save results. Stop testing.").apply();
+                 }
+diff --git a/X540-Lab/root.sh b/X540-Lab/root.sh
+index b1fff47..bad83d0 100644
+--- a/X540-Lab/root.sh
++++ b/X540-Lab/root.sh
+@@ -8,7 +8,7 @@ fail() { echo "STOP $2" >&2; exit "$1"; }
+ [ "$(id -u)" = 0 ] || fail 77 'Temporary root denied'
+ case "$sid" in ''|*[!0-9a-f]*) exit 2;; esac
+ [ "${#sid}" -eq 32 ] || exit 2
+-case "$stage" in info|buffers|frames|logs|cleanup) ;; *) exit 2;; esac
++case "$stage" in info|buffers|texture|target|logs|cleanup) ;; *) exit 2;; esac
+ dir=/data/local/tmp/x540-app-$sid
+ node=/dev/dri/renderD$number
+ r=$dir/root
+diff --git a/X540-Lab/tests/ProtocolTest.java b/X540-Lab/tests/ProtocolTest.java
+index 90556c6..6011782 100644
+--- a/X540-Lab/tests/ProtocolTest.java
++++ b/X540-Lab/tests/ProtocolTest.java
+@@ -11,19 +11,19 @@ public final class ProtocolTest {
+     public static void main(String[] args)throws Exception{
+         String script=Files.readString(Path.of("build/assets/root.sh"));
+         String sid="0123456789abcdef0123456789abcdef";
+-        String[] commands={"info","buffers","frames","logs","cleanup"};
++        String[] commands={"info","buffers","texture","target","logs","cleanup"};
+         for(String c:commands){
+-            for(int i=0;i<=3;i++)for(boolean stop:new boolean[]{false,true})for(boolean session:new boolean[]{false,true}){
++            for(int i=0;i<=4;i++)for(boolean stop:new boolean[]{false,true})for(boolean session:new boolean[]{false,true}){
+                 boolean allowed=LabProtocol.allowed(c,i,stop,session);
+                 if(c.equals("logs")||c.equals("cleanup")) check(allowed==session);
+-                else check(allowed==(!stop&&i<3&&commands[i].equals(c)&&session==(i>0)));
++                else check(allowed==(!stop&&i<4&&commands[i].equals(c)&&session==(i>0)));
+             }
+             Files.writeString(Path.of("build/test/"+c),LabProtocol.command(script,c,sid,128));
+             if(c.equals("logs")||c.equals("cleanup"))continue;
+             LabProtocol.Result r=new LabProtocol.Result(c);
+             check(!r.ok(0));r.line("CHECKED "+c);check(!r.ok(0));
+             r.line("END "+c+" exit=0");check(!r.ok(0));r.line("CHECKED "+c);
+-            if(c.equals("frames")){check(!r.ok(0));r.line("PASS reuse frames=8 pixels=32768");}
++            if(c.equals("texture")||c.equals("target")){check(!r.ok(0));r.line("PASS "+c+" complete");}
+             check(r.ok(0));check(!r.ok(124));check(!r.ok(1));
+         }
+         check(LabProtocol.supported("SM-X520")&&!LabProtocol.supported("SM-A566E")&&!LabProtocol.supported("SM-X526"));
+diff --git a/X540-Lab/tests/controller.py b/X540-Lab/tests/controller.py
+index 25aaf52..9eb299c 100644
+--- a/X540-Lab/tests/controller.py
++++ b/X540-Lab/tests/controller.py
+@@ -62,16 +62,16 @@ public final class Check {
+   run(s,"info");
+   require(s.exists() && s.passed()==1 && !s.blocked());
+   run(s,"buffers");require(s.passed()==2);
+-  run(s,"frames");require(s.blocked() && s.passed()==2);
+-  s.start("x11",128);require(!s.busy);
+-  s.start("frames",128);require(!s.busy);
++  run(s,"texture");require(s.blocked() && s.passed()==2);
++  s.start("target",128);require(!s.busy);
++  s.start("texture",128);require(!s.busy);
+   run(s,"logs");require(s.blocked() && s.recent().contains("fixture-device-log"));
+   CountDownLatch export=new CountDownLatch(1);
+   s.save(null,msg->export.countDown());
+   require(export.await(5,TimeUnit.SECONDS));
+   require(Files.readString(Path.of("export.txt")).contains("Root exit=124"));
+   run(s,"cleanup");require(!s.exists() && s.passed()==0 && s.hasLog());
+-  require(Files.readAllLines(Path.of("calls")).equals(java.util.List.of("info","buffers","frames","logs","cleanup")));
++  require(Files.readAllLines(Path.of("calls")).equals(java.util.List.of("info","buffers","texture","logs","cleanup")));
+   System.out.println("PASS JVM controller, full binary pipe, failure lockout, no retries, recovery, export and cleanup");
+   System.exit(0);
+  }
+@@ -95,7 +95,7 @@ if stage=='info':
+  assert len(data)>38000000
+  assert hashlib.sha256(data).hexdigest() in sys.argv[2]
+ else:assert not data
+-if stage=='frames':print('STOP simulated timeout');sys.exit(124)
++if stage=='texture':print('STOP simulated timeout');sys.exit(124)
+ if stage=='logs':print('fixture-device-log');print('LOGS end')
+ elif stage=='cleanup':print('CLEAN done')
+ else:print('END '+stage+' exit=0');print('CHECKED '+stage)
+diff --git a/X540-Lab/tests/fixture b/X540-Lab/tests/fixture
+index efeb2da..b8ee088 100644
+--- a/X540-Lab/tests/fixture
++++ b/X540-Lab/tests/fixture
+@@ -11,26 +11,33 @@ case "$1" in
+  echo 'PASS GFX COPY_DATA fence and guarded readback'
+  echo 'OK amdgpu_device_deinitialize(dev)'
+  echo 'OK amdgpu_cs_ctx_free(ctx)';;
+- frames)
++ texture|target)
+  echo 'GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49, simulated)'
+- echo 'upload fence result=0x911c'
+- echo 'ARIEL map linear=1 staging=0 stride=256 format=mock box=64x64'
+- echo 'PASS upload 4096 pixels'
+- echo 'GLSL 330 compiled and linked'
+- echo 'ARIEL clear gfx blitter 64x64 linear'
+- echo 'ARIEL CB0 linear=1 dcc=0 info=mock'
+- echo 'ARIEL submit ip=0 bos=3 result=0'
+- echo 'clear fence result=0x911a'
+- echo 'ARIEL map linear=1 staging=0 stride=256 format=mock box=64x64'
+- echo 'PASS clear 4096 pixels'
+- for i in 0 1 2 3 4 5 6 7; do
+-  echo "BEGIN reuse frame=$i"
+-  echo 'ARIEL submit ip=0 bos=3 result=0'
+-  echo 'GL fence result=0x911c'
+-  echo 'ARIEL map linear=1 staging=0 stride=256 format=mock box=64x64'
+-  echo 'PASS draw 4096 pixels'
+-  echo "PASS reuse frame=$i pixels=4096"
++ echo 'PASS GLSL 330 sampler'
++ for n in 64 256; do
++  if [ "$1" = target ] && [ "$n" = 64 ]; then continue; fi
++  echo "BEGIN image $1 size=$n"
++  if [ "$1" = target ]; then
++   echo 'PASS GLSL 330 producer'
++   echo 'BEGIN producer draw'
++   echo 'ARIEL CB0 linear=1 dcc=0 info=mock'
++   echo 'ARIEL submit ip=0 bos=3 result=0'
++   echo 'FENCE producer result=0x911c'
++  else
++   echo 'FENCE upload result=0x911a'
++  fi
++  i=0
++  while [ "$i" -lt "$((n*n/4096))" ]; do
++   echo "BEGIN tile=$i x=$((i*64%n)) y=$((i*64/n*64))"
++   echo 'ARIEL CB0 linear=1 dcc=0 info=mock'
++   echo 'ARIEL submit ip=0 bos=3 result=0'
++   echo 'FENCE sample result=0x911c'
++   echo 'ARIEL map linear=1 staging=0 stride=256 format=mock box=64x64'
++   echo "PASS tile=$i pixels=4096"
++   i=$((i+1))
++  done
++  echo "PASS image $1 size=$n pixels=$((n*n))"
+  done
+- echo 'PASS reuse frames=8 pixels=32768';;
++ echo "PASS $1 complete";;
+  *) exit 2;;
+ esac
+diff --git a/X540-Lab/tests/simulate.py b/X540-Lab/tests/simulate.py
+index 856707a..431f188 100644
+--- a/X540-Lab/tests/simulate.py
++++ b/X540-Lab/tests/simulate.py
+@@ -4,7 +4,7 @@ import os,subprocess,tempfile,hashlib,tarfile,io,zipfile,shlex
+ from pathlib import Path
+ assert os.geteuid()!=0,'Run host tests without root'
+ build=Path('build')
+-apk=zipfile.ZipFile(build/'X540-Lab-alpha7.apk')
++apk=zipfile.ZipFile(build/'X540-Lab-alpha8.apk')
+ bundle=apk.read('assets/bundle.tar')
+ shell=apk.read('assets/root.sh').decode()
+ assert shell==(build/'assets/root.sh').read_text() and '@BUNDLE@' not in shell
+@@ -64,16 +64,17 @@ with tempfile.TemporaryDirectory() as work:
+     assert 'CHECKED info' in result and 'END info exit=0' in result
+     assert (tree/'root/usr/bin/unshare').is_file()
+     subprocess.run(['sha256sum','-c','--quiet','SHA256SUMS'],cwd=kit/'x540',check=True)
+-    assert 'Missing prerequisite' in simulate('frames',2)
++    assert 'Missing prerequisite' in simulate('texture',2)
+     assert 'CHECKED buffers' in simulate('buffers',0)
+-    assert 'CHECKED frames' in simulate('frames',0)
++    assert 'CHECKED texture' in simulate('texture',0)
++    assert 'CHECKED target' in simulate('target',0)
+     output=simulate('logs',0)
+     assert 'results.tsv' in output and 'android.txt' in output and 'LOGS end' in output
+-    print('PASS verified extraction, namespace preconditions, three simulated stages and log recovery')
++    print('PASS verified extraction, namespace preconditions, four simulated stages and log recovery')
+     (tree/'.active').mkdir()
+     assert 'Busy' in simulate('cleanup',75)
+     boot.write_text('new-boot')
+-    assert 'Boot or node changed' in simulate('frames',75)
++    assert 'Boot or node changed' in simulate('texture',75)
+     assert 'CLEAN done' in simulate('cleanup',0)
+     assert not tree.exists() and (w/'outside').read_text()=='preserve'
+     assert 'CLEAN absent' in simulate('cleanup',0)
+diff --git a/scale/README.md b/scale/README.md
+new file mode 100644
+index 0000000..5be48f1
+--- /dev/null
++++ b/scale/README.md
+@@ -0,0 +1,30 @@
++# X540 Lab Alpha 8 test report
++
++[Download and checksums](../releases/x540-lab-alpha8/) · [Tablet and build instructions](../X540-Lab/README.md)
++
++## Physical results through Alpha 7
++
++The owner-provided SM-X520 transcript shows SELinux enforcing on X520XXUBDZJA, SGPU renderD128, DRM 3.49 and strict eligibility with zero failures. The exported and imported BO both retained the required USWC flag. The guarded graphics COPY_DATA fence completed with 0xa53719ce. The buffer stage exited successfully.
++
++The native RadeonSI ACO context reported Mesa 26.1.0, OpenGL 4.6 Core. The initial upload and opaque blue graphics clear each matched 4,096 pixels. Frames 0 through 7 each had a successful graphics submission, a completed GL fence (0x911c), direct linear readback at stride 256 without staging and zero mismatches. All 32,768 draw pixels matched. The frames stage and root client exited successfully with evidence accepted. The missing optional configuration and device-name files did not prevent this run. The same applies to the EGL debug messages about unused display formats. Keep those diagnostics when investigating future window surfaces.
++
++This verifies serial reuse of GL objects with a worker, a join, a fence and a full read after each frame. Physical memory reuse, queue depth, sustained stability, display presentation, arbitrary compute and conformance remain open. No private device transcript is distributed.
++
++## New probe
++
++In the exp1.4 sources, patch 0006 restricts the explicit synchronized direct read path to 64×64 textures. Patch 0007 restricts the graphics-clear override to the same size. This experiment uses the existing 64×64 RGBA8 readback surface. The two new stages run in separate processes with their own EGL contexts. Each requires the native renderer, the verified isolated libraries, AMD_DEBUG=notiling and a fresh eligibility check.
++
++1. Texture sampling uploads a coordinate pattern to a 64×64 RGBA8 texture, then to a 256×256 texture. A GLSL 330 fragment shader fetches integer texel coordinates with texelFetch. The first size is a control for the previously untested sampler. The second uses sixteen 64×64 blocks to cover all 65,536 texels. The expected channels are x, y, x XOR y and opaque alpha.
++2. Render to texture writes a distinct pattern with inverted red into a 256×256 RGBA8 color attachment using a full-screen triangle. No glClear is issued. A fence separates the producer from the sampler. The shader then reads the entire result through the same sixteen-block test. A pass establishes a render-to-texture round trip. It cannot independently establish the external memory layout or a fast bulk readback path.
++
++The probe waits once per fence for up to five seconds, checks GL errors and stops on the first wrong pixel with the image, block number, coordinates and actual and expected bytes. The stage budget is 45 seconds. A separate transcript check after process exit rejects incomplete sequences, missing submissions, staging, wrong pitch or failed fences. A successful process with missing evidence is rejected with code 65. The block index is a test coordinate, unrelated to hardware tiling.
++
++## Offline evidence
++
++The Alpha 8 APK matches Alpha 7 for the Ubuntu archive and all 167 compared driver and helper entries, including contents, modes and link targets. The exp1.4 manifest SHA-256 is 2a0d259b2a128963dfc41de66dc8e4063a302cf9d3d74ff7f3558bf76ad16b89. The new validation payload SHA-256 is e64076ca2a726c132dcf4fd61e5527b3a4e7ba2642f95999cc47b265809c7973.
++
++The host-only control exercised the two shader paths with llvmpipe, verified the native predicate rejects it and detected injected wrong blocks, final-pixel corruption and timeout. This control is excluded from the APK. Under ARM64 QEMU user mode, the Ubuntu glibc 2.39 loader resolved the probe and driver, the probe refused an invalid device and the transcript checker rejected missing blocks. Simulated root and JVM tests covered stage order, recovery, timeout and failure lockout. See [test output](../releases/x540-lab-alpha8/host-tests.txt).
++
++**Alpha 8 hardware results are pending.** If the small texture fails, isolate sampler state and image descriptors before testing larger draws. If only the larger upload fails, examine addressing and pitch. If sampling passes but rendering fails, inspect color target state and write-to-sample visibility. Keep compute, depth/stencil, blending, sustained tests and desktop presentation separate. The Alpha 6 static CPU copy does not establish DRI3 or GLX support.
++
++New code uses the MIT terms in [LICENSE](../X540-Lab/LICENSE). See [SOURCES.md](../X540-Lab/SOURCES.md) for inherited Mesa, AMD, JimVulkan, OneiOS research, Samsung source comparisons and runtime credits. The original source, patches and notices remain in exp1.1 through exp1.4 and in the embedded Ubuntu and driver trees.
+diff --git a/scale/arm-check b/scale/arm-check
+new file mode 100755
+index 0000000..10e3081
+--- /dev/null
++++ b/scale/arm-check
+@@ -0,0 +1,36 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++set -eo pipefail
++D=$(cd "$(dirname "$0")/.." && pwd)
++B=$(realpath "$1")
++T=$(realpath "$2")
++cd "$B"
++source ./env
++cd "$T"
++mkdir -p ubuntu
++echo "a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2  base.gz" | sha256sum -c -
++tar -xzf base.gz -C ubuntu usr/lib/aarch64-linux-gnu usr/bin/mawk
++u=$T/ubuntu/usr/lib/aarch64-linux-gnu
++q=(qemu-aarch64 -E LD_BIND_NOW=1 -E GBM_BACKEND=dri -E MESA_LOADER_DRIVER_OVERRIDE=radeonsi -E LIBGL_DRIVERS_PATH="$T/x540/lib/dri" -E GBM_BACKENDS_PATH="$T/x540/lib/gbm" "$u/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$T/x540/lib:$u")
++"${q[@]}" --version | sed -n 1p
++for prog in sample mount-private x540/bin/device x540/lib/dri/radeonsi_dri.so; do
++ "${q[@]}" --list "./$prog" >deps
++ echo "PASS ARM64 loader $prog"
++done
++v=$(readelf --version-info sample | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1)
++echo "Probe highest glibc requirement $v"
++test "$(printf '%s\n' "$v" GLIBC_2.39 | sort -V |tail -1)" = GLIBC_2.39
++for stage in texture target; do
++ sh "$D/X540-Lab/tests/fixture" "$stage" > fixture.log
++ "${q[@]}" ubuntu/usr/bin/mawk -v stage="$stage" -f check.awk fixture.log
++ rc=0
++ sed '/^BEGIN tile=5 /d' fixture.log | "${q[@]}" ubuntu/usr/bin/mawk -v stage="$stage" -f check.awk >negative-audit.log || rc=$?
++ test "$rc" = 65
++ echo "PASS ARM64 mawk accepts $stage evidence and rejects missing tile"
++done
++rc=0
++timeout 15 "${q[@]}" ./sample /dev/null texture >negative.log 2>&1 || rc=$?
++test "$rc" = 1
++grep -q '^FAIL line' negative.log
++if grep -q '^BEGIN image' negative.log; then exit 1; fi
++echo 'PASS ARM64 /dev/null refused before drawing'
+diff --git a/scale/build b/scale/build
+new file mode 100755
+index 0000000..ccebdbe
+--- /dev/null
++++ b/scale/build
+@@ -0,0 +1,43 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++# Use a prepared Noble cross toolchain and the published driver, never the build tree's Mesa.
++set -eo pipefail
++D=$(cd "$(dirname "$0")/.." && pwd)
++B=$(realpath "${1:?Noble cross build directory}")
++L="$D/X540-Lab"
++A="$D/releases/x540-lab-alpha6"
++T="$L/build/scale"
++mkdir -p "$L/build"
++(cd "$A" && sha256sum --quiet -c SHA256SUMS)
++(cd "$D/releases/x540-lab-alpha5" && sha256sum --quiet -c SHA256SUMS)
++T=$(mktemp -d "$T.XXXXXXXX")
++echo "Build directory $T"
++cd "$T"
++unzip -p "$A/X540-validation-alpha6.zip" payload.tar.gz | tar xzf - x540 mount-private android.sh
++mkdir baseline
++tar xf "$D/releases/x540-lab-alpha5/x540-exp1.4-arm64.tar.xz" -C baseline x540
++diff -qr --no-dereference baseline/x540 x540
++echo '2a0d259b2a128963dfc41de66dc8e4063a302cf9d3d74ff7f3558bf76ad16b89  x540/SHA256SUMS' | sha256sum -c -
++(cd x540 && sha256sum --quiet -c SHA256SUMS)
++unzip -p "$A/X540-Lab-alpha6.apk" assets/bundle.tar | tar -xOf - base.gz >base.gz
++cp "$D/scale/texture.c" .
++(
++ cd "$B"
++ source ./env
++ aarch64-linux-gnu-gcc-14 --sysroot="$B/sys" -Wall -Wextra -Werror -O1 -I"$T/x540/include" "$T/texture.c" -L"$T/x540/lib" -Wl,-rpath-link,"$T/x540/lib" -lGL -lEGL -lgbm -o "$T/sample"
++)
++bash "$D/scale/control" "$B" "$T"
++cp "$D"/scale/{validate,probe,check.awk} .
++bash "$D/scale/arm-check" "$B" "$T"
++sha256sum sample validate probe check.awk > runner.sha256
++tar --sort=name --mtime=@0 --owner=0 --group=0 --mode=u+rwX,go+rX,go-w -czf payload.tar.gz x540 validate android.sh probe mount-private sample check.awk runner.sha256
++python3 - <<'PY'
++import zipfile,pathlib
++with zipfile.ZipFile("input.zip","w") as z:
++ z.writestr(zipfile.ZipInfo("payload.tar.gz"),pathlib.Path("payload.tar.gz").read_bytes())
++PY
++export LAB_MANIFEST=$(sha256sum x540/SHA256SUMS | cut -d' ' -f1)
++export LAB_PAYLOAD=$(sha256sum payload.tar.gz | cut -d' ' -f1)
++bash "$L/build-apk" "$T/base.gz" "$T/input.zip"
++bash "$L/test"
++python3 "$D/scale/test.py"
+diff --git a/scale/check.awk b/scale/check.awk
+new file mode 100644
+index 0000000..4d35a8b
+--- /dev/null
++++ b/scale/check.awk
+@@ -0,0 +1,66 @@
++# SPDX-License-Identifier: MIT
++function reject(reason) {
++    print "STOP " reason " at transcript line " NR " " $0
++    bad=1
++    exit 65
++}
++BEGIN {
++    if(stage!="texture" && stage!="target")reject("stage")
++    count=stage=="texture"?2:1
++}
++/^FAIL |^STOP / { reject("failure") }
++/^GL_RENDERER=/ {
++    if(index($0,"GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49")!=1 || renderer++)reject("renderer")
++}
++/^PASS GLSL 330 sampler$/ { sampler=1 }
++/^PASS GLSL 330 producer$/ { producer=1 }
++/^BEGIN image / {
++    n=(stage=="texture" && !images)?64:256
++    if(!renderer || !sampler || image || images>=count || $0!="BEGIN image " stage " size=" n)reject("image")
++    image=1
++    tile=ready=draw=submit=cb=0
++}
++/^BEGIN producer draw$/ {
++    if(!image || stage!="target" || !producer || ready || draw)reject("producer")
++    draw=1
++}
++/^ARIEL CB0 / {
++    if($0 !~ /^ARIEL CB0 linear=1 dcc=0 /)reject("color surface")
++    cb=1
++}
++/^ARIEL submit / {
++    if($0 !~ /^ARIEL submit ip=0 bos=[1-9][0-9]* result=0$/)reject("graphics submission")
++    if(active || draw)submit=1
++}
++/^FENCE / {
++    if(!image || $3 !~ /^result=0x911[ac]$/)reject("fence")
++    if($2=="sample"){
++        if(!active || fence)reject("sample")
++        fence=1
++    }else{
++        if(ready || (stage=="texture" ? $2!="upload" : ($2!="producer" || !draw || !cb || !submit)))reject("source")
++        ready=1
++    }
++}
++/^BEGIN tile=/ {
++    if(!image || !ready || active || tile>=n*n/4096 ||
++       $0!="BEGIN tile=" tile " x=" (tile*64%n) " y=" (int(tile*64/n)*64))reject("tile order")
++    active=1
++    submit=fence=mapped=0
++}
++/^ARIEL map / {
++    if(!active || !fence || $0 !~ /^ARIEL map linear=1 staging=0 stride=256 .* box=64x64$/)reject("readback")
++    mapped=1
++}
++/^PASS tile=/ {
++    if(!active || !mapped || !submit || !cb || $0!="PASS tile=" tile " pixels=4096")reject("tile evidence")
++    tile++
++    active=0
++}
++/^PASS image / {
++    if(!image || active || tile!=n*n/4096 || $0!="PASS image " stage " size=" n " pixels=" (n*n))reject("image completion")
++    image=0
++    images++
++}
++$0=="PASS " stage " complete" { if(images!=count || done++)reject("summary") }
++END { if(bad || !done || image || active || images!=count)exit 65 }
+diff --git a/scale/control b/scale/control
+new file mode 100755
+index 0000000..0378499
+--- /dev/null
++++ b/scale/control
+@@ -0,0 +1,31 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++set -eo pipefail
++B=$(realpath "$1")
++T=$(realpath "$2")
++cd "$B"
++source ./env
++gcc -DHOST_CONTROL -O1 -Wall -Wextra -Werror -I"$T/x540/include" -idirafter sys/usr/include "$T/texture.c" -l:libEGL.so.1 -l:libGL.so.1 -o "$T/control"
++cd "$T"
++export LIBGL_ALWAYS_SOFTWARE=1 MESA_SHADER_CACHE_DISABLE=true
++for stage in texture target; do
++ timeout 15 ./control dummy "$stage" >"$stage.log"
++ grep -F 'software correctly rejected' "$stage.log"
++ grep -Fx "PASS $stage complete" "$stage.log"
++ test "$(grep -c '^PASS tile=' "$stage.log")" = "$([ "$stage" = texture ] && echo 17 || echo 16)"
++ for fault in INJECT_LAST INJECT_TILE INJECT_TIMEOUT; do
++  if [ "$fault" = INJECT_TIMEOUT ] && [ "$stage" != target ]; then continue; fi
++  rc=0
++  env "$fault=1" timeout 15 ./control dummy "$stage" >fault.log 2>&1 || rc=$?
++  test "$rc" = 1
++  if grep -q '^PASS .* complete' fault.log; then exit 1; fi
++  case "$fault" in
++   INJECT_LAST) grep -Fq 'tile=15 xy=255,255' fault.log;;
++   INJECT_TILE) grep -Fq 'tile=1 xy=64,0' fault.log
++    if grep -q '^BEGIN tile=2 ' fault.log; then exit 1; fi;;
++   INJECT_TIMEOUT) grep -Fq 'FENCE producer result=0x911b' fault.log
++    if grep -q '^BEGIN tile=' fault.log; then exit 1; fi;;
++  esac
++  echo "PASS stop $stage $fault"
++ done
++done
+diff --git a/scale/probe b/scale/probe
+new file mode 100755
+index 0000000..588baef
+--- /dev/null
++++ b/scale/probe
+@@ -0,0 +1,16 @@
++#!/bin/sh
++# SPDX-License-Identifier: MIT
++# Invoked from validate under a clean environment with a stage timeout.
++set -eu
++base=$PWD/x540
++export LD_LIBRARY_PATH="$base/lib" LIBGL_DRIVERS_PATH="$base/lib/dri" GBM_BACKENDS_PATH="$base/lib/gbm"
++export GBM_BACKEND=dri MESA_LOADER_DRIVER_OVERRIDE=radeonsi X540_EXPERIMENTAL=1 MESA_SHADER_CACHE_DISABLE=true
++export mesa_glthread=false GALLIUM_THREAD=0
++export EGL_LOG_LEVEL=debug LIBGL_DEBUG=verbose
++case "$1" in
++ info|buffers) exec "$base/bin/device" "$1" "$X540_NODE";;
++ texture|target) export AMD_DEBUG=notiling;;
++ *) exit 2;;
++esac
++"$base/bin/device" eligible "$X540_NODE"
++exec ./sample "$X540_NODE" "$1"
+diff --git a/scale/test.py b/scale/test.py
+new file mode 100644
+index 0000000..43b564f
+--- /dev/null
++++ b/scale/test.py
+@@ -0,0 +1,52 @@
++# SPDX-License-Identifier: MIT
++"""Replay the four-stage controller in a disposable host directory without DRM."""
++from pathlib import Path
++import tempfile, hashlib, subprocess, os, shutil
++here=Path(__file__).resolve().parent
++runner=(here/'validate').read_text()
++fixture=(here.parent/'X540-Lab/tests/fixture').read_text()
++stages=['info','buffers','texture','target']
++def prepare(p,script=fixture):
++ (p/'x540').mkdir()
++ shutil.copy(here/'check.awk',p)
++ f=p/'probe'
++ f.write_text(script); f.chmod(0o700)
++ (p/'x540/.x540-id').write_text('fixture')
++ (p/'x540/SHA256SUMS').write_text(hashlib.sha256(f.read_bytes()).hexdigest()+'  ../probe\n')
++ (p/'enforcing').write_text('1')
++ (p/'validate').write_text(runner.replace('/sys/fs/selinux/enforce','enforcing').replace('/usr/bin/env -i','/usr/bin/env').replace('= aarch64 ]','= '+os.uname().machine+' ]').replace('/dev/dri/renderD128','/dev/null').replace('/dev/dri/renderD[0-9][0-9][0-9]','/dev/null').replace('limit=45','limit=0.25'))
++def run(p,mode,rc,expected,bad='',kind=''):
++ r=subprocess.run(['/bin/sh','validate',mode],cwd=p,env=dict(HOME=str(p),X540_MODEL='SM-X520',bad=bad,kind=kind),capture_output=True,timeout=8)
++ assert r.returncode==rc,(r.returncode,r.stdout,r.stderr)
++ assert ((p/'calls').read_text().split() if (p/'calls').exists() else [])==expected
++for bad,kind,rc in [(s,'exit',42) for s in stages]+[('target','hang',124)]+[(s,'falsepass',65) for s in stages]:
++ with tempfile.TemporaryDirectory() as d:
++  p=Path(d);prepare(p)
++  calls=stages[:stages.index(bad)+1]
++  for i,s in enumerate(calls[:-1]):run(p,s,0,calls[:i+1])
++  run(p,bad,rc,calls,bad,kind)
++  assert (p/('logs/'+bad+'.exit')).read_text().strip()==str(rc)
++  run(p,'target',rc,calls)
++  print('PASS stopped without retry',bad,kind,rc)
++with tempfile.TemporaryDirectory() as d:
++ p=Path(d);prepare(p);run(p,'target',2,[])
++ for i,s in enumerate(stages):run(p,s,0,stages[:i+1])
++ run(p,'target',0,stages)
++ print('PASS individual stages, ordering and repeat suppression')
++with tempfile.TemporaryDirectory() as d:
++ p=Path(d);prepare(p);run(p,'info',0,['info']);(p/'logs/buffers.start').touch()
++ run(p,'target',2,['info'])
++ print('PASS interrupted stage blocked')
++with tempfile.TemporaryDirectory() as d:
++ p=Path(d);prepare(p);(p/'enforcing').write_text('0')
++ run(p,'info',2,[])
++ print('PASS permissive SELinux refused before opening device')
++for old,new in [('FENCE producer','missing'),('ARIEL CB0 linear=1','missing'),('i=$((i+1))','i=$((i+2))'),('PASS image','missing'),('staging=0','staging=1'),('stride=256','stride=512'),("result=0'","result=-5'"),('FENCE sample result=0x911c','FENCE sample result=0x911b'),('PASS tile','missing'),('GL_RENDERER=Samsung','GL_RENDERER=llvmpipe'),('PASS $1 complete','missing')]:
++ with tempfile.TemporaryDirectory() as d:
++  p=Path(d);assert old in fixture
++  prepare(p,fixture.replace(old,new))
++  stop=3 if old=='FENCE producer' else 2
++  for i,s in enumerate(stages[:stop]):run(p,s,0,stages[:i+1])
++  run(p,stages[stop],65,stages[:stop+1])
++  run(p,'target',65,stages[:stop+1])
++  print('PASS rejected altered evidence',old)
+diff --git a/scale/texture.c b/scale/texture.c
+new file mode 100644
+index 0000000..9443193
+--- /dev/null
++++ b/scale/texture.c
+@@ -0,0 +1,219 @@
++// SPDX-License-Identifier: MIT
++// EGL setup and renderer predicate adapted from exp1.3/render.c.
++#define GL_GLEXT_PROTOTYPES 1
++#include <GL/gl.h>
++#include <GL/glext.h>
++#include <EGL/egl.h>
++#include <EGL/eglext.h>
++#include <gbm.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <fcntl.h>
++#include <unistd.h>
++#include <errno.h>
++
++#define REQUIRE(x) do { if (!(x)) { fprintf(stderr,"FAIL line %d %s EGL=%#x errno=%d\n",__LINE__,#x,eglGetError(),errno); exit(1); } } while (0)
++static void gl_ok(const char *op)
++{
++    GLenum err=glGetError();
++    if(err!=GL_NO_ERROR){fprintf(stderr,"FAIL %s GL=%#x\n",op,err);exit(1);}
++}
++static GLuint compile(GLenum type,const char *src)
++{
++    GLuint id=glCreateShader(type);
++    glShaderSource(id,1,&src,NULL);
++    glCompileShader(id);
++    GLint ok=0;
++    glGetShaderiv(id,GL_COMPILE_STATUS,&ok);
++    if(!ok){
++        char msg[2048]={0};
++        glGetShaderInfoLog(id,sizeof msg,NULL,msg);
++        fprintf(stderr,"FAIL shader %x %s\n",type,msg);
++        exit(1);
++    }
++    return id;
++}
++static GLuint program(const char *label,const char *frag)
++{
++    printf("BEGIN compile %s\n",label);
++    GLuint id=glCreateProgram();
++    glAttachShader(id,compile(GL_VERTEX_SHADER,"#version 330 core\n"
++        "void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(2*p-1,0,1); }"));
++    glAttachShader(id,compile(GL_FRAGMENT_SHADER,frag));
++    glLinkProgram(id);
++    GLint ok=0;
++    glGetProgramiv(id,GL_LINK_STATUS,&ok);
++    if(!ok){
++        char msg[2048]={0};
++        glGetProgramInfoLog(id,sizeof msg,NULL,msg);
++        fprintf(stderr,"FAIL link %s %s\n",label,msg);
++        exit(1);
++    }
++    gl_ok("compile and link");
++    printf("PASS GLSL 330 %s\n",label);
++    return id;
++}
++static void wait_once(const char *phase)
++{
++    gl_ok(phase);
++    GLsync fence=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
++    REQUIRE(fence);
++    GLenum result=glClientWaitSync(fence,GL_SYNC_FLUSH_COMMANDS_BIT,5000000000ULL);
++#ifdef HOST_CONTROL
++    if(getenv("INJECT_TIMEOUT") && !strcmp(phase,"producer"))result=GL_TIMEOUT_EXPIRED;
++#endif
++    printf("FENCE %s result=%#x\n",phase,result);
++    REQUIRE(result==GL_ALREADY_SIGNALED || result==GL_CONDITION_SATISFIED);
++    glDeleteSync(fence);
++    gl_ok("fence");
++}
++
++enum { TILE=64, LARGE=256 };
++typedef unsigned char rgba[4];
++static void expected(rgba c,int x,int y,int generated)
++{
++    c[0]=generated ? 255-x : x;
++    c[1]=y;
++    c[2]=x^y;
++    c[3]=255;
++}
++static void test_image(int n,int generated,GLuint sampler,GLuint read_fb)
++{
++    static rgba input[LARGE*LARGE];
++    const char *kind=generated?"target":"texture";
++    printf("BEGIN image %s size=%d\n",kind,n);
++    GLuint tex;
++    glGenTextures(1,&tex);
++    glBindTexture(GL_TEXTURE_2D,tex);
++    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
++    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
++    if(!generated)
++        for(int i=0;i<n*n;i++)expected(input[i],i%n,i/n,0);
++    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,n,n,0,GL_RGBA,GL_UNSIGNED_BYTE,generated?NULL:input);
++    gl_ok("glTexImage2D");
++    if(generated){
++        GLuint fb;
++        glGenFramebuffers(1,&fb);
++        glBindFramebuffer(GL_FRAMEBUFFER,fb);
++        glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex,0);
++        glBindTexture(GL_TEXTURE_2D,0);
++        REQUIRE(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
++        GLuint producer=program("producer","#version 330 core\nout vec4 color;"
++            "void main(){ivec2 p=ivec2(gl_FragCoord.xy);"
++            "color=vec4(255-p.x,p.y,p.x^p.y,255)/255.0;}");
++        glUseProgram(producer);
++        glViewport(0,0,n,n);
++        gl_ok("producer state");
++        puts("BEGIN producer draw");
++        glDrawArrays(GL_TRIANGLES,0,3);
++        wait_once("producer");
++        glBindFramebuffer(GL_FRAMEBUFFER,read_fb);
++        glDeleteFramebuffers(1,&fb);
++        glBindTexture(GL_TEXTURE_2D,tex);
++        glDeleteProgram(producer);
++    }else{
++        wait_once("upload");
++    }
++    glUseProgram(sampler);
++    glViewport(0,0,TILE,TILE);
++    GLint origin=glGetUniformLocation(sampler,"origin");
++    REQUIRE(origin>=0);
++    int tile=0;
++    for(int y=0;y<n;y+=TILE)for(int x=0;x<n;x+=TILE){
++        printf("BEGIN tile=%d x=%d y=%d\n",tile,x,y);
++        glUniform2i(origin,x,y);
++        gl_ok("sampler state");
++        glDrawArrays(GL_TRIANGLES,0,3);
++        wait_once("sample");
++        rgba pixels[TILE*TILE];
++        memset(pixels,0xa5,sizeof pixels);
++        puts("BEGIN glReadPixels");
++        glReadPixels(0,0,TILE,TILE,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
++        gl_ok("glReadPixels");
++#ifdef HOST_CONTROL
++        if(getenv("INJECT_LAST") && tile==15)pixels[TILE*TILE-1][3]=0;
++        if(getenv("INJECT_TILE") && tile==1)pixels[0][0]^=64;
++#endif
++        for(int i=0;i<TILE*TILE;i++){
++            int u=x+i%TILE,v=y+i/TILE;
++            rgba want;
++            expected(want,u,v,generated);
++            unsigned char *got=pixels[i];
++            if(memcmp(want,got,4)){
++                fprintf(stderr,"FAIL %s size=%d tile=%d xy=%d,%d got=%u,%u,%u,%u expected=%u,%u,%u,%u\n",
++                    kind,n,tile,u,v,got[0],got[1],got[2],got[3],want[0],want[1],want[2],want[3]);
++                exit(1);
++            }
++        }
++        printf("PASS tile=%d pixels=4096\n",tile++);
++    }
++    glDeleteTextures(1,&tex);
++    gl_ok("texture cleanup");
++    printf("PASS image %s size=%d pixels=%d\n",kind,n,n*n);
++}
++int main(int argc,char **argv)
++{
++    setbuf(stdout,NULL);
++    if(argc!=3 || (strcmp(argv[2],"texture") && strcmp(argv[2],"target")))return 2;
++#ifdef HOST_CONTROL
++    EGLDisplay d=eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,NULL,NULL);
++#else
++    int fd=open(argv[1],O_RDWR|O_CLOEXEC);
++    REQUIRE(fd>=0);
++    puts("BEGIN gbm_create_device");
++    struct gbm_device *g=gbm_create_device(fd);
++    REQUIRE(g);
++    EGLDisplay d=eglGetPlatformDisplay(EGL_PLATFORM_GBM_KHR,g,NULL);
++#endif
++    REQUIRE(d!=EGL_NO_DISPLAY && eglInitialize(d,NULL,NULL));
++    REQUIRE(eglBindAPI(EGL_OPENGL_API));
++    EGLint attr[]={EGL_CONTEXT_MAJOR_VERSION,3,EGL_CONTEXT_MINOR_VERSION,3,
++        EGL_CONTEXT_OPENGL_PROFILE_MASK,EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,EGL_NONE};
++    puts("BEGIN eglCreateContext");
++    EGLContext c=eglCreateContext(d,EGL_NO_CONFIG_KHR,EGL_NO_CONTEXT,attr);
++    REQUIRE(c!=EGL_NO_CONTEXT);
++    REQUIRE(eglMakeCurrent(d,EGL_NO_SURFACE,EGL_NO_SURFACE,c));
++    const char *r=(const char*)glGetString(GL_RENDERER);
++    REQUIRE(r);
++    printf("GL_RENDERER=%s\nGL_VERSION=%s\n",r,glGetString(GL_VERSION));
++    const char prefix[]="Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49";
++#ifdef HOST_CONTROL
++    REQUIRE(strncmp(r,prefix,sizeof prefix-1) && strstr(r,"llvmpipe"));
++    puts("HOST CONTROL ONLY: software correctly rejected by native predicate");
++#else
++    REQUIRE(!strncmp(r,prefix,sizeof prefix-1));
++#endif
++    glDisable(GL_DITHER);
++    GLuint vao,fb,rb;
++    glGenVertexArrays(1,&vao);
++    glBindVertexArray(vao);
++    glGenFramebuffers(1,&fb);
++    glBindFramebuffer(GL_FRAMEBUFFER,fb);
++    glGenRenderbuffers(1,&rb);
++    glBindRenderbuffer(GL_RENDERBUFFER,rb);
++    glRenderbufferStorage(GL_RENDERBUFFER,GL_RGBA8,TILE,TILE);
++    glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_RENDERBUFFER,rb);
++    REQUIRE(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
++    GLuint sampler=program("sampler","#version 330 core\nuniform sampler2D image0;"
++        "uniform ivec2 origin; out vec4 color;"
++        "void main(){color=texelFetch(image0,origin+ivec2(gl_FragCoord.xy),0);}");
++    glUseProgram(sampler);
++    GLint image=glGetUniformLocation(sampler,"image0");
++    REQUIRE(image>=0);
++    glUniform1i(image,0);
++    gl_ok("sampler setup");
++    if(!strcmp(argv[2],"texture")){
++        test_image(TILE,0,sampler,fb);
++        test_image(LARGE,0,sampler,fb);
++    }else test_image(LARGE,1,sampler,fb);
++    REQUIRE(eglMakeCurrent(d,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT));
++    REQUIRE(eglDestroyContext(d,c));
++    REQUIRE(eglTerminate(d));
++#ifndef HOST_CONTROL
++    gbm_device_destroy(g);
++    close(fd);
++#endif
++    printf("PASS %s complete\n",argv[2]);
++    return 0;
++}
+diff --git a/scale/validate b/scale/validate
+new file mode 100755
+index 0000000..a9a504d
+--- /dev/null
++++ b/scale/validate
+@@ -0,0 +1,84 @@
++#!/bin/sh
++# SPDX-License-Identifier: MIT
++# Run inside the target chroot. State is local to this copy of the test kit.
++set -eu
++umask 077
++cd "$(dirname "$0")"
++base=$(pwd -P)
++export PATH=/usr/bin:/bin LC_ALL=C
++unset LD_LIBRARY_PATH LD_PRELOAD
++mode=${1:-info}
++case "$mode" in info|buffers|texture|target) ;; *) echo 'Usage: ./validate info|buffers|texture|target' >&2; exit 2;; esac
++mkdir -p logs
++exec 8>logs/.lock
++flock -n 8 || { echo "A test is already running. No retry." >&2; exit 75; }
++node=${X540_NODE:-/dev/dri/renderD128}
++export X540_NODE="$node"
++case "${X540_MODEL:-}" in SM-X520) ;; *) echo 'Set X540_MODEL from Android ro.product.model' >&2; exit 2;; esac
++case "$node" in /dev/dri/renderD[0-9][0-9][0-9]) ;; *) echo 'Invalid render node path' >&2; exit 2;; esac
++die(){ printf '%s\n' "$*" >&2; exit 2; }
++[ "$(cat /sys/fs/selinux/enforce)" = 1 ] || die 'SELinux must be Enforcing and visible in the chroot'
++[ "$(uname -m)" = aarch64 ] || die 'ARM64 chroot required'
++[ -r /proc/sys/kernel/random/boot_id ] || die 'Mount proc in the disposable chroot'
++[ -c "$node" ] || { ls -l /dev/dri >&2 || :; die "Missing $node"; }
++(cd x540 && sha256sum --quiet -c SHA256SUMS)
++boot=$(cat /proc/sys/kernel/random/boot_id)
++# Never export the boot identifier itself.
++identity=$(printf '%s\n' "$boot" "$node" "$(stat -Lc '%t:%T' "$node")" "$(sha256sum x540/SHA256SUMS)"|sha256sum)
++if [ -e .session ]; then
++ [ "$(cat .session)" = "$identity" ] || die 'Boot, driver or render node changed. Preserve these logs and start a fresh kit.'
++else
++ [ "$mode" = info ] || die 'Run info first'
++ printf '%s\n' "$identity" >.session
++ {
++  echo "model=$X540_MODEL SELinux=Enforcing"
++  date -u; uname -srm; getconf GNU_LIBC_VERSION; getconf PAGESIZE
++  cat /etc/os-release
++  cat x540/.x540-id
++  sha256sum x540/SHA256SUMS
++  id
++  ls -l "$node"
++  readlink -f "/sys/class/drm/${node##*/}/device/driver" || :
++ } > logs/environment.txt 2>&1
++fi
++for stage in info buffers texture target; do
++ if [ -e "logs/$stage.start" ]; then
++  [ -f "logs/$stage.exit" ] || die "Interrupted $stage. No retry. Collect logs."
++  rc=$(cat "logs/$stage.exit")
++  [ "$rc" = 0 ] || { echo "Previous $stage failure ($rc). No retry." >&2; exit "$rc"; }
++  if [ "$mode" = "$stage" ]; then echo "$stage already passed. No repeat."; exit 0; fi
++  continue
++ fi
++ case "$mode" in "$stage") ;; *) die "Missing prerequisite: $stage";; esac
++ case "$stage" in info|buffers) limit=30;; *) limit=45;; esac
++ echo "START $stage"
++ date -u >"logs/$stage.start"
++ sync -f logs
++ # Stream progress to ADB even if the kernel blocks a later ioctl.
++ (
++  rc=0
++  timeout --verbose -k 5s "${limit}s" /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$base" X540_NODE="$node" "$base/probe" "$stage" || rc=$?
++  printf '%s\n' "$rc" >"logs/$stage.process-exit"
++ ) 2>&1 | tee "logs/$stage.log"
++ rc=$(cat "logs/$stage.process-exit")
++ # A return code alone cannot establish that the expected checks ran.
++ if [ "$rc" = 0 ]; then
++  log=logs/$stage.log
++  case "$stage" in
++   info)
++    grep -Fxq 'INFO queries complete' "$log" && grep -Fxq 'ELIGIBILITY failures=0' "$log" ||
++      { echo "Info collected. Hardware stage blocked."; rc=65; };;
++   buffers)
++    grep -Fxq 'PASS GFX COPY_DATA fence and guarded readback' "$log" || rc=65
++    grep -Fq 'OK amdgpu_device_deinitialize(dev)' "$log" || rc=65
++    if [ "$stage" = buffers ]; then grep -Fq 'OK amdgpu_cs_ctx_free(ctx)' "$log" || rc=65; fi;;
++   texture|target) awk -v stage="$stage" -f check.awk "$log" || rc=65;;
++  esac
++ fi
++ printf '%s\n' "$rc" >"logs/$stage.exit"
++ printf '%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$stage" "$rc" >>logs/results.tsv
++ sync -f logs
++ echo "END $stage exit=$rc"
++ [ "$rc" = 0 ] || exit "$rc"
++ exit 0
++done
