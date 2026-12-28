@@ -1,0 +1,32 @@
+#!/bin/bash
+# Run in a new build directory. Optional offline cache contains debs/ and py/.
+set -eo pipefail
+V=$(cd "$(dirname "$0")" && pwd)
+export K=$(cd "${1:?pass path to extracted exp1 kit}" && pwd)
+mkdir -p debs
+cp "$K"/{env,setup} .
+awk '!($1=="amd64" && $2 ~ /^(libc6|libc6-dev|linux-libc-dev)-arm64-cross$/) && !($1=="arm64" && $2 ~ /^(libc6|libc6-dev|linux-libc-dev|libc-dev-bin)$/)' "$K/packages.lock" >packages.lock
+python3 "$K/fetch.py"
+while read -r n v hash path; do
+ file=debs/$n.deb
+ if ! test -s "$file"; then curl --retry 2 -fsSL "https://ports.ubuntu.com/ubuntu-ports/$path" -o "$file"; fi
+ echo "$hash  $file"|sha256sum -c
+ dpkg-deb -x "$file" sys
+done < "$V/noble.lock"
+test -d py || python3 -m pip install --target py -r "$K/requirements.txt"
+echo "a5095e6dc2986c78f0cef4c5555dc803e93b6bfe5670e991f9e8bd49395bae19  $K/mesa-26.1.0.tar.xz"|sha256sum -c
+tar xf "$K/mesa-26.1.0.tar.xz"
+for patchfile in "$K"/patches/*.patch; do patch --fuzz=0 -p1 -d mesa-26.1.0 < "$patchfile"; done
+sed "s|@WORK@|$PWD|g" "$K/cross.in" > cross
+test -e sys/lib || ln -s usr/lib sys/lib
+mkdir -p host/usr/aarch64-linux-gnu/lib
+ln -s "$PWD/sys/usr/lib/aarch64-linux-gnu/libstdc++.so.6" host/usr/aarch64-linux-gnu/lib/
+cp -r host/usr/share/wayland-protocols sys/usr/share/
+cp host/usr/share/pkgconfig/wayland-protocols.pc sys/usr/share/pkgconfig/
+sed -i "s|prefix=/usr|prefix=$PWD/host/usr|" host/usr/share/pkgconfig/wayland-scanner.pc
+source ./env
+export M4="$PWD/host/usr/bin/m4"
+bash setup
+ninja -C b -j${JOBS:-5}
+bash "$K/package"
+bash "$K/tests/verify"

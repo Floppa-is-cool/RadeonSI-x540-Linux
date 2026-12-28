@@ -1,0 +1,21 @@
+#!/bin/bash
+set -eo pipefail
+u=$(realpath "$1")/usr/lib/aarch64-linux-gnu
+p=$(realpath "$2")
+q=(qemu-aarch64 -E LD_BIND_NOW=1 -E GBM_BACKEND=dri -E MESA_LOADER_DRIVER_OVERRIDE=radeonsi -E LIBGL_DRIVERS_PATH="$p/lib/dri" -E GBM_BACKENDS_PATH="$p/lib/gbm" "$u/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$p/lib:$u")
+"${q[@]}" --version | sed -n 1p
+for file in "$p"/bin/* "$p"/lib/{*.so.*,dri/radeonsi_dri.so,gbm/dri_gbm.so};do
+ test ! -L "$file" || continue
+ "${q[@]}" --list "$file" >/dev/null
+ echo "PASS load ${file##*/}"
+done
+ver=$(readelf --version-info "$p"/bin/* "$p"/lib/{*.so.*,dri/*.so,gbm/*.so} | grep -oE 'GLIBC_[0-9.]+'|sort -Vu|tail -1)
+echo "Highest required $ver"
+test "$(printf '%s\n' "$ver" GLIBC_2.39 |sort -V|tail -1)" = GLIBC_2.39
+for prog in 'device info /dev/null' 'render /dev/null' 'render x11'; do
+ rc=0
+ unset DISPLAY
+ "${q[@]}" "$p"/bin/$prog || rc=$?
+ test "$rc" = 1
+done
+echo 'Expected negative exits with Ubuntu Base and immediate symbol binding verified'

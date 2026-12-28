@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+target=${1:-/opt/x540}
+case "$target" in /*/x540) ;; *) echo 'Use an absolute path ending in /x540' >&2; exit 2;; esac
+(cd x540 && sha256sum --quiet -c SHA256SUMS)
+mkdir -m 755 -- "$target"
+cp -a x540/. "$target/"
+printf 'Installed %s\n' "$target"

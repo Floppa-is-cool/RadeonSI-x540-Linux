@@ -1,0 +1,16 @@
+--- a/src/amd/common/ac_gpu_info.c
++++ b/src/amd/common/ac_gpu_info.c
+@@ -1435,8 +1435,11 @@
+        * selection and a matching direct kernel, not just the PCI ID. */
+       if (!debug_get_bool_option("X540_EXPERIMENTAL", false) ||
+           info->is_virtio || info->drm_major != 3 || info->drm_minor != 49 ||
+-          device_info.device_id != 0x73a0 || device_info.external_rev ||
+-          (device_info.chip_rev && (device_info.chip_rev >> 16) != 0x0230) ||
++          device_info.device_id != 0x73a0 ||
++          /* SM-X520 X520XXU1AYC5 nv_common_hw_init publishes the raw
++           * M2_MID GRBM revision in both fields. No ambiguous zero ID. */
++          (device_info.chip_rev >> 16) != 0x0230 ||
++          device_info.external_rev != device_info.chip_rev ||
+           amdinfo.gb_addr_cfg != 0x142) {
+          fprintf(stderr, "SGPU: unsupported identity or missing X540_EXPERIMENTAL "
+                  "(DRM %u.%u id=%x chip=%x ext=%x GB_ADDR_CONFIG=%x)\n",

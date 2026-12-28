@@ -1,0 +1,152 @@
+--- a/src/amd/addrlib/src/amdgpu_asic_addr.h
++++ b/src/amd/addrlib/src/amdgpu_asic_addr.h
+@@ -29,6 +29,7 @@
+ #define FAMILY_NV3     0x91 //# 145 / Navi: 3x
+ #define FAMILY_STX     0x96
+ #define FAMILY_PHX     0x94 //# 148 / Phoenix
++#define FAMILY_MGFX    0x93 /* Samsung SGPU, shared by multiple generations */
+ #define FAMILY_RMB     0x92 //# 146 / Rembrandt
+ #define FAMILY_RPL     0x95 //# 149 / Raphael
+ #define FAMILY_MDN     0x97 //# 151 / Mendocino
+--- a/src/amd/common/ac_gpu_info.c
++++ b/src/amd/common/ac_gpu_info.c
+@@ -612,6 +612,10 @@
+ #define identify_chip(chipname) identify_chip2(chipname, chipname)
+ 
+    switch (device_info->family) {
++      case FAMILY_MGFX:
++         /* Screen profile observed in OneiOS #98 (v0.1.55). */
++         info->family = CHIP_REMBRANDT;
++         break;
+       case FAMILY_SI:
+          identify_chip(TAHITI);
+          identify_chip(PITCAIRN);
+@@ -1402,13 +1406,6 @@
+    assert(info->drm_major == 3);
+    info->is_amdgpu = true;
+ 
+-   if (info->drm_minor < 54) {
+-      fprintf(stderr, "amdgpu: DRM version is %u.%u.%u, but this driver is "
+-                      "only compatible with 3.54.0 (kernel 6.6+) or later.\n",
+-              info->drm_major, info->drm_minor, info->drm_patchlevel);
+-      return AC_QUERY_GPU_INFO_FAIL;
+-   }
+-
+    if (ac_drm_device_get_sync_provider(dev)->wait == NULL) {
+       fprintf(stderr, "amdgpu: syncobj support is missing but is required.\n");
+       return AC_QUERY_GPU_INFO_FAIL;
+@@ -1427,6 +1424,48 @@
+       return AC_QUERY_GPU_INFO_FAIL;
+    }
+ 
++   const bool mgfx = device_info.family == FAMILY_MGFX;
++   if (mgfx) {
++      /* 0x73a0 is also used by other Exynos parts. Require explicit
++       * selection and a matching direct kernel, not just the PCI ID. */
++      if (!debug_get_bool_option("X540_EXPERIMENTAL", false) ||
++          info->is_virtio || info->drm_major != 3 || info->drm_minor != 49 ||
++          device_info.device_id != 0x73a0 || device_info.external_rev ||
++          (device_info.chip_rev && (device_info.chip_rev >> 24) != 2) ||
++          amdinfo.gb_addr_cfg != 0x142) {
++         fprintf(stderr, "SGPU: unsupported identity or missing X540_EXPERIMENTAL "
++                 "(DRM %u.%u id=%x chip=%x ext=%x GB_ADDR_CONFIG=%x)\n",
++                 info->drm_major, info->drm_minor, device_info.device_id,
++                 device_info.chip_rev, device_info.external_rev, amdinfo.gb_addr_cfg);
++         return AC_QUERY_GPU_INFO_FAIL;
++      }
++      /* SGPU bit 3 means NON_IOCOHERENT. Mesa has no explicit cache
++       * maintenance path here. Never infer texture conformance from it. */
++      if (device_info.ids_flags & 8) {
++         fprintf(stderr, "SGPU: non-coherent DMA requires cache maintenance\n");
++         return AC_QUERY_GPU_INFO_FAIL;
++      }
++      if (!device_info.num_shader_engines || device_info.num_shader_engines > 4 ||
++          !device_info.num_shader_arrays_per_engine || device_info.num_shader_arrays_per_engine > 2 ||
++          !device_info.enabled_rb_pipes_mask) {
++         fprintf(stderr, "SGPU: invalid SE, SA or render backend topology\n");
++         return AC_QUERY_GPU_INFO_FAIL;
++      }
++      unsigned active = 0;
++      for (unsigned i = 0; i < device_info.num_shader_engines; i++)
++         for (unsigned j = 0; j < device_info.num_shader_arrays_per_engine; j++)
++            active += util_bitcount(device_info.cu_bitmap[i][j]);
++      if (!active) {
++         fprintf(stderr, "SGPU: missing CU bitmap\n");
++         return AC_QUERY_GPU_INFO_FAIL;
++      }
++      /* SGPU reports no FUSION bit and provides only a GTT heap. */
++      device_info.ids_flags |= AMDGPU_IDS_FLAGS_FUSION;
++   } else if (info->drm_minor < 54) {
++      fprintf(stderr, "amdgpu: DRM 3.54 or later required on this GPU.\n");
++      return AC_QUERY_GPU_INFO_FAIL;
++   }
++
+    info->userq_ip_mask = debug_get_bool_option("AMD_USERQ", false) ? device_info.userq_ip_mask : 0;
+ 
+    for (unsigned ip_type = 0; ip_type < AMD_NUM_IP_TYPES; ip_type++) {
+@@ -1443,6 +1482,18 @@
+       }
+    }
+ 
++   if (mgfx) {
++      if (!info->ip[AMD_IP_GFX].num_queues ||
++          info->ip[AMD_IP_GFX].ver_major != 10 || info->ip[AMD_IP_GFX].ver_minor != 0) {
++         fprintf(stderr, "SGPU: expected gfx_v10_0 with a graphics queue, got %u.%u\n",
++                 info->ip[AMD_IP_GFX].ver_major, info->ip[AMD_IP_GFX].ver_minor);
++         return AC_QUERY_GPU_INFO_FAIL;
++      }
++      info->ip[AMD_IP_GFX].ver_minor = 3;
++      if (info->ip[AMD_IP_COMPUTE].num_queues)
++         info->ip[AMD_IP_COMPUTE].ver_minor = 3;
++   }
++
+    /* Only require gfx or compute. */
+    if (!info->ip[AMD_IP_GFX].num_queues && !info->ip[AMD_IP_COMPUTE].num_queues) {
+       fprintf(stderr, "amdgpu: failed to find gfx or compute.\n");
+@@ -1515,6 +1566,11 @@
+       return AC_QUERY_GPU_INFO_FAIL;
+    }
+ 
++   if (mgfx && !meminfo.gtt.total_heap_size) {
++      fprintf(stderr, "SGPU: MEMORY returned an empty GTT heap\n");
++      return AC_QUERY_GPU_INFO_FAIL;
++   }
++
+    ac_drm_query_video_caps_info(dev, AMDGPU_INFO_VIDEO_CAPS_DECODE,
+                                 sizeof(info->dec_caps), &(info->dec_caps));
+    ac_drm_query_video_caps_info(dev, AMDGPU_INFO_VIDEO_CAPS_ENCODE,
+@@ -1523,13 +1579,16 @@
+    if (!ac_identify_chip(info, &device_info))
+       return AC_QUERY_GPU_INFO_UNIMPLEMENTED_HW;
+ 
+-   const char *marketing_name = ac_drm_get_marketing_name(dev);
++   const char *marketing_name = mgfx ? "Samsung Xclipse 540 (experimental)" : ac_drm_get_marketing_name(dev);
+    strncpy(info->marketing_name, marketing_name ? marketing_name : "AMD Unknown", sizeof(info->marketing_name));
+ 
+    ac_fill_memory_info(info, &device_info, &meminfo);
+ 
+    info->has_timeline_syncobj = ac_drm_device_get_sync_provider(dev)->timeline_wait != NULL;
+-   ac_drm_query_has_vm_always_valid(dev, info);
++   if (mgfx)
++      info->has_vm_always_valid = false; /* use explicit BO lists */
++   else
++      ac_drm_query_has_vm_always_valid(dev, info);
+ 
+    ac_fill_hw_info(info, &device_info);
+ 
+--- a/src/amd/common/ac_surface.c
++++ b/src/amd/common/ac_surface.c
+@@ -707,6 +707,13 @@
+    addrCreateInput.chipFamily = info->family_id;
+    addrCreateInput.chipRevision = info->chip_external_rev;
+ 
++   /* MGFX has no entry in AddrLib. Use the same layout profile as
++    * the Rembrandt screen, without changing the reported DRM identity. */
++   if (info->family_id == FAMILY_MGFX && info->family == CHIP_REMBRANDT) {
++      addrCreateInput.chipFamily = FAMILY_RMB;
++      addrCreateInput.chipRevision = 1;
++   }
++
+    if (addrCreateInput.chipFamily == FAMILY_UNKNOWN)
+       return NULL;
+ 

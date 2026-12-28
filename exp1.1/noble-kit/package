@@ -1,0 +1,18 @@
+#!/bin/bash
+set -eo pipefail
+source ./env
+DESTDIR=$PWD/pkg meson install -C b --strip
+p=$PWD/pkg/opt/x540
+mkdir "$p"/{bin,notices}
+cc=(aarch64-linux-gnu-gcc-14 --sysroot="$PWD/sys" -Wall -Wextra -Werror -O1)
+"${cc[@]}" -Isys/usr/include/libdrm "$K/tests/device.c" -ldrm_amdgpu -ldrm -o "$p/bin/device"
+"${cc[@]}" -I"$p/include" "$K/tests/render.c" -L"$p/lib" -Wl,-rpath-link,"$p/lib" -lGL -lEGL -lgbm -lX11 -o "$p/bin/render"
+python3 "$K/closure.py" > "$p/runtime.txt"
+cp -r mesa-26.1.0/{licenses,docs/license.rst} /usr/share/common-licenses "$p/notices/"
+cp "$K"/{NOTICE,REPORT.md,JimVulkan.LICENSE} "$p/"
+cp "$K/scripts/run" "$p/"
+cp "$K"/scripts/{install,remove} pkg/opt/
+echo x540-26.1.0-exp1.1-noble > "$p/.x540-id"
+chmod -R u+rwX,go+rX pkg/opt
+(cd "$p" && find . \( -type f -o -type l \) ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && chmod 644 SHA256SUMS)
+tar --sort=name --owner=0 --group=0 -C pkg/opt -cJf x540-arm64.tar.xz install remove x540

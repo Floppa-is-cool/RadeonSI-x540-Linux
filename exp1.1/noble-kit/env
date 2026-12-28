@@ -1,0 +1,2 @@
+export PATH=$PWD/host/usr/bin:$PWD/py/bin:$PATH PYTHONPATH=$PWD/py LD_LIBRARY_PATH=$PWD/host/usr/lib/x86_64-linux-gnu BISON_PKGDATADIR=$PWD/host/usr/share/bison
+export PKG_CONFIG_PATH=$PWD/host/usr/share/pkgconfig:$PWD/host/usr/lib/x86_64-linux-gnu/pkgconfig

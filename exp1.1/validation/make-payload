@@ -1,0 +1,8 @@
+#!/bin/bash
+set -eo pipefail
+D=$(cd "$(dirname "$0")/testkit" && pwd)
+root=$(realpath "$1")
+tar --sort=name --owner=0 --group=0 -czf "$D/payload.tar.gz" -C "$root" x540 -C "$D" validate android.sh
+cd "$D"
+sha256sum android.sh payload.tar.gz >checksums.txt
+echo 'a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2  ubuntu-base-24.04.5-base-arm64.tar.gz' >>checksums.txt

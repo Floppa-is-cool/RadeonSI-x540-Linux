@@ -1,0 +1,91 @@
+--- a/src/amd/common/ac_linux_drm.c
++++ b/src/amd/common/ac_linux_drm.c
+@@ -259,6 +259,8 @@
+    va.map_size = size;
+ 
+    r = drm_ioctl_write_read(dev->fd, DRM_AMDGPU_GEM_VA, &va, sizeof(va));
++   if (r)
++      fprintf(stderr, "amdgpu: GEM_VA ioctl failed (%d)\n", r);
+ 
+    return r;
+ }
+@@ -288,6 +290,8 @@
+    va.num_syncobj_handles = num_syncobj_handles;
+ 
+    r = drm_ioctl_write_read(dev->fd, DRM_AMDGPU_GEM_VA, &va, sizeof(va));
++   if (r)
++      fprintf(stderr, "amdgpu: GEM_VA ioctl failed (%d)\n", r);
+ 
+    return r;
+ }
+@@ -318,6 +322,8 @@
+    args.in.priority = priority;
+ 
+    r = drm_ioctl_write_read(dev->fd, DRM_AMDGPU_CTX, &args, sizeof(args));
++   if (r)
++      fprintf(stderr, "amdgpu: CTX ioctl failed (%d)\n", r);
+ 
+    if (r)
+       return r;
+@@ -360,6 +366,8 @@
+    args.in.ctx_id = ctx_id;
+    args.in.flags = flags;
+    r = drm_ioctl_write_read(dev->fd, DRM_AMDGPU_CTX, &args, sizeof(args));
++   if (r)
++      fprintf(stderr, "amdgpu: CTX ioctl failed (%d)\n", r);
+    if (!r && out_flags)
+       *out_flags = args.out.pstate.flags;
+    return r;
+@@ -382,6 +390,8 @@
+    args.in.op = AMDGPU_CTX_OP_QUERY_STATE2;
+    args.in.ctx_id = ctx_id;
+    r = drm_ioctl_write_read(dev->fd, DRM_AMDGPU_CTX, &args, sizeof(args));
++   if (r)
++      fprintf(stderr, "amdgpu: CTX ioctl failed (%d)\n", r);
+    if (!r)
+       *flags = args.out.state.flags;
+    return r;
+@@ -537,6 +547,8 @@
+    cs.in.bo_list_handle = bo_list_handle;
+    cs.in.num_chunks = num_chunks;
+    r = drm_ioctl_write_read(dev->fd, DRM_AMDGPU_CS, &cs, sizeof(cs));
++   if (r)
++      fprintf(stderr, "amdgpu: CS ioctl failed (%d)\n", r);
+    if (!r && seq_no)
+       *seq_no = cs.out.handle;
+    return r;
+@@ -1107,6 +1119,10 @@
+          fprintf(stderr, "amdgpu: drmGetDevice2 failed.\n");
+          return -1;
+       }
++      if (devinfo->bustype != DRM_BUS_PCI) {
++         drmFreeDevice(&devinfo);
++         return -1;
++      }
+       info->pci.domain = devinfo->businfo.pci->domain;
+       info->pci.bus = devinfo->businfo.pci->bus;
+       info->pci.dev = devinfo->businfo.pci->dev;
+--- a/src/gallium/winsys/amdgpu/drm/amdgpu_bo.c
++++ b/src/gallium/winsys/amdgpu/drm/amdgpu_bo.c
+@@ -19,6 +19,7 @@
+ #include "drm-uapi/amdgpu_drm.h"
+ #include "drm-uapi/dma-buf.h"
+ #include "sid.h"
++#include "addrlib/src/amdgpu_asic_addr.h"
+ #include <xf86drm.h>
+ #include <stdio.h>
+ #include <inttypes.h>
+@@ -671,6 +672,13 @@
+        (flags & (RADEON_FLAG_DRIVER_INTERNAL | RADEON_FLAG_NO_INTERPROCESS_SHARING)) == 0)
+       request.flags |= AMDGPU_GEM_CREATE_VIRTIO_SHARED;
+ 
++   if (aws->info.family_id == FAMILY_MGFX) {
++      /* sgpu/amdgpu_gem.c rejects DISCARDABLE and requires GTT. */
++      request.flags &= ~AMDGPU_GEM_CREATE_DISCARDABLE;
++      if (request.preferred_heap & AMDGPU_GEM_DOMAIN_VRAM)
++         request.preferred_heap = AMDGPU_GEM_DOMAIN_GTT;
++   }
++
+    r = ac_drm_bo_alloc(aws->dev, &request, &buf_handle);
+    if (r) {
+       mesa_loge("amdgpu: Failed to allocate a buffer:\n");

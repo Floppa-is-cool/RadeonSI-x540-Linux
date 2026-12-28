@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: MIT
+#define GL_GLEXT_PROTOTYPES 1
+#include <GL/glx.h>
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#include <gbm.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <errno.h>
+
+#define REQUIRE(x) do { printf("BEGIN %s\n",#x); if(!(x)){fprintf(stderr,"FAIL line %d %s (EGL=%#x errno=%d)\n",__LINE__,#x,eglGetError(),errno);exit(1);} } while(0)
+static GLuint shader(GLenum type,const char *src)
+{
+ GLuint s=glCreateShader(type);
+ glShaderSource(s,1,&src,NULL);
+ puts("BEGIN glCompileShader");
+ glCompileShader(s);
+ GLint ok=0;
+ glGetShaderiv(s,GL_COMPILE_STATUS,&ok);
+ if(!ok){
+  char msg[2048]={0};
+  glGetShaderInfoLog(s,sizeof msg,NULL,msg);
+  fprintf(stderr,"Shader %x: %s\n",type,msg);
+  exit(1);
+ }
+ return s;
+}
+static int native(const char *r)
+{
+ const char prefix[]="Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49";
+ return r && !strncmp(r,prefix,sizeof prefix-1);
+}
+static void draw(int window)
+{
+ const char *r=(const char*)glGetString(GL_RENDERER);
+ REQUIRE(r);
+ printf("GL_RENDERER=%s\nGL_VENDOR=%s GL_VERSION=%s\n",r,glGetString(GL_VENDOR),glGetString(GL_VERSION));
+#ifdef HOST_CONTROL
+ REQUIRE(!native(r) && strstr(r,"llvmpipe"));
+ puts("HOST CONTROL ONLY: software correctly rejected by native predicate");
+#else
+ REQUIRE(native(r));
+#endif
+ if(!window){
+  GLuint fb,rb;
+  glGenFramebuffers(1,&fb);
+  glBindFramebuffer(GL_FRAMEBUFFER,fb);
+  glGenRenderbuffers(1,&rb);
+  glBindRenderbuffer(GL_RENDERBUFFER,rb);
+  glRenderbufferStorage(GL_RENDERBUFFER,GL_RGBA8,64,64);
+  glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_RENDERBUFFER,rb);
+  REQUIRE(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+ }
+ GLuint vao;
+ glGenVertexArrays(1,&vao);
+ glBindVertexArray(vao);
+ GLuint p=glCreateProgram();
+ glAttachShader(p,shader(GL_VERTEX_SHADER,"#version 330 core\n"
+  "void main(){vec2 v=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(2*v-1,0,1);}"));
+ glAttachShader(p,shader(GL_FRAGMENT_SHADER,"#version 330 core\n"
+  "out vec4 c; void main(){c=gl_FragCoord.x<32.?vec4(1,0,0,1):vec4(0,1,0,1);}"));
+ puts("BEGIN glLinkProgram");
+ glLinkProgram(p);
+ GLint ok=0;
+ glGetProgramiv(p,GL_LINK_STATUS,&ok);
+ if(!ok){
+  char msg[2048]={0};
+  glGetProgramInfoLog(p,sizeof msg,NULL,msg);
+  fprintf(stderr,"Link: %s\n",msg);
+  exit(1);
+ }
+ puts("GLSL 330 compiled and linked");
+ glUseProgram(p);
+ glViewport(0,0,64,64);
+ glClearColor(0,0,1,1);
+ glClear(GL_COLOR_BUFFER_BIT);
+ puts("BEGIN glDrawArrays");
+ glDrawArrays(GL_TRIANGLES,0,3);
+ GLsync fence=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
+ REQUIRE(fence);
+ puts("BEGIN GLenum status=glClientWaitSync");
+ GLenum status=glClientWaitSync(fence,GL_SYNC_FLUSH_COMMANDS_BIT,5000000000ULL);
+ printf("GL fence result=%#x\n",status);
+ REQUIRE(status==GL_ALREADY_SIGNALED || status==GL_CONDITION_SATISFIED);
+ glDeleteSync(fence);
+ unsigned char pixels[64*64][4]={0};
+ puts("BEGIN glReadPixels");
+ glReadPixels(0,0,64,64,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+ REQUIRE(glGetError()==GL_NO_ERROR);
+ for(int i=0;i<4096;i++){
+  unsigned char *v=pixels[i];
+  int left=i%64<32;
+  if(v[0]!=255*left || v[1]!=255*!left || v[2] || v[3]!=255){
+   fprintf(stderr,"FAIL pixel (%d,%d) RGBA %u %u %u %u\n",i%64,i/64,v[0],v[1],v[2],v[3]);
+   exit(1);
+  }
+ }
+ puts("4096 pixels correct");
+}
+static void present(void)
+{
+ Display *d=XOpenDisplay(NULL);
+ REQUIRE(d);
+ int a[]={GLX_RGBA,GLX_DOUBLEBUFFER,GLX_RED_SIZE,8,GLX_GREEN_SIZE,8,GLX_BLUE_SIZE,8,None};
+ XVisualInfo *v=glXChooseVisual(d,DefaultScreen(d),a);
+ REQUIRE(v);
+ Window root=RootWindow(d,v->screen);
+ XSetWindowAttributes w={.colormap=XCreateColormap(d,root,v->visual,AllocNone),.override_redirect=True};
+ Window win=XCreateWindow(d,root,0,0,64,64,0,v->depth,InputOutput,v->visual,CWColormap|CWOverrideRedirect,&w);
+ XMapRaised(d,win);
+ XSync(d,False);
+ GLXContext c=glXCreateContext(d,v,NULL,True);
+ REQUIRE(c && glXIsDirect(d,c) && glXMakeCurrent(d,win,c));
+ draw(1);
+ puts("BEGIN glXSwapBuffers");
+ glXSwapBuffers(d,win);
+ glXWaitGL();
+ int verified=0;
+ for(int i=0;i<50 && !verified;i++){
+  XImage *img=XGetImage(d,win,0,0,64,64,AllPlanes,ZPixmap);
+  REQUIRE(img);
+  unsigned long rgb=v->red_mask|v->green_mask|v->blue_mask;
+  verified=(XGetPixel(img,8,32)&rgb)==v->red_mask && (XGetPixel(img,56,32)&rgb)==v->green_mask;
+  XDestroyImage(img);
+  if(!verified)usleep(20000);
+ }
+ REQUIRE(verified);
+ puts("GLX swap and XGetImage verified");
+ glXMakeCurrent(d,None,NULL);
+ glXDestroyContext(d,c);
+ XDestroyWindow(d,win);
+ XFree(v);
+ XCloseDisplay(d);
+}
+int main(int argc,char **argv)
+{
+ setbuf(stdout,NULL);
+ if(argc==2 && !strcmp(argv[1],"x11")){present();return 0;}
+ if(argc!=2)return 2;
+#ifdef HOST_CONTROL
+ EGLDisplay d=eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,NULL,NULL);
+#else
+ int fd=open(argv[1],O_RDWR|O_CLOEXEC);
+ REQUIRE(fd>=0);
+ puts("BEGIN struct gbm_device *g=gbm_create_device");
+ struct gbm_device *g=gbm_create_device(fd);
+ REQUIRE(g);
+ printf("GBM backend=%s\n",gbm_device_get_backend_name(g));
+ EGLDisplay d=eglGetPlatformDisplay(EGL_PLATFORM_GBM_KHR,g,NULL);
+#endif
+ REQUIRE(d!=EGL_NO_DISPLAY && eglInitialize(d,NULL,NULL));
+ REQUIRE(eglBindAPI(EGL_OPENGL_API));
+ EGLint attr[]={EGL_CONTEXT_MAJOR_VERSION,3,EGL_CONTEXT_MINOR_VERSION,3,
+ EGL_CONTEXT_OPENGL_PROFILE_MASK,EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,EGL_NONE};
+ puts("BEGIN EGLContext c=eglCreateContext");
+ EGLContext c=eglCreateContext(d,EGL_NO_CONFIG_KHR,EGL_NO_CONTEXT,attr);
+ REQUIRE(c!=EGL_NO_CONTEXT);
+ REQUIRE(eglMakeCurrent(d,EGL_NO_SURFACE,EGL_NO_SURFACE,c));
+ draw(0);
+ eglMakeCurrent(d,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);
+ eglDestroyContext(d,c);
+ eglTerminate(d);
+#ifndef HOST_CONTROL
+ gbm_device_destroy(g);close(fd);
+#endif
+ return 0;
+}

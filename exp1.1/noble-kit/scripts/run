@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+base=$(CDPATH='' cd "$(dirname "$0")" && pwd -P)
+node=${X540_NODE:-/dev/dri/renderD128}
+mode=${1:-info}
+case "$mode" in info|buffers|offscreen|x11|app) ;; *) echo 'run info|buffers|offscreen|x11|app PROGRAM ...' >&2; exit 2;; esac
+case "$mode" in
+ info) ;;
+ *) case "${X540_MODEL:-}" in SM-X520) ;; *) echo 'Identify the target with X540_MODEL=SM-X520' >&2;exit 2;; esac;;
+esac
+uname -a
+echo "model=${X540_MODEL:-unknown} node=$node mode=$mode"
+ls -l "$node" || :
+unset LIBGL_ALWAYS_SOFTWARE LIBGL_ALWAYS_INDIRECT GALLIUM_DRIVER DRI_PRIME AMD_FORCE_FAMILY AMD_FORCE_VPIPE AMD_USERQ RADEON_NOOP MESA_GL_VERSION_OVERRIDE MESA_GLSL_VERSION_OVERRIDE LD_PRELOAD AMD_DEBUG R600_DEBUG AMD_TEST EGL_PLATFORM
+export LD_LIBRARY_PATH="$base/lib" LIBGL_DRIVERS_PATH="$base/lib/dri" GBM_BACKENDS_PATH="$base/lib/gbm"
+export GBM_BACKEND=dri MESA_LOADER_DRIVER_OVERRIDE=radeonsi X540_EXPERIMENTAL=1 MESA_SHADER_CACHE_DISABLE=true
+case "$mode" in
+ info|buffers) exec "$base/bin/device" "$mode" "$node";;
+esac
+"$base/bin/device" info "$node"
+case "$mode" in
+ offscreen) exec "$base/bin/render" "$node";;
+ x11) exec "$base/bin/render" x11;;
+ app) shift; test "$#" -gt 0; exec "$@";;
+esac

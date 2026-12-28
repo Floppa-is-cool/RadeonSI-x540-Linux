@@ -1,0 +1,13 @@
+X540 experimental direct Linux patches, probes and scripts
+Copyright 2026 X540 contributors. SPDX-License-Identifier: MIT
+The MIT license text is in Mesa licenses/MIT. Original Mesa copyrights,
+per-file licenses and notices are retained in the accompanying full source
+archive. See notices/license.rst, notices/licenses and notices/*.copyright
+in the binary package for Mesa and bundled Debian library terms. Debian
+source packages are available by version via https://snapshot.debian.org/
+and https://sources.debian.org/. System glibc is required separately.
+The original Samsung sgpu_drm.h in tests retains its own license.
+OneiOS informed the profile. No bridge or Darwin runtime is included.
+The third patch adapts JimVulkan Mesa unified RadeonSI packet, state and
+shader logic, with the MIT-licensed RADV Xclipse kernel map and context
+defaults. See JimVulkan.LICENSE and individual source headers.

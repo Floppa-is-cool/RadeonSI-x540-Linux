@@ -1,0 +1,3 @@
+# SM-X520 exp1.1 Ubuntu 24.04 candidate
+
+Private RadeonSI build using the Ubuntu Noble glibc 2.39 target and exp1's pinned non-glibc dependencies. The additional revision patch requires identical raw 0x0230xxxx chip and external revisions consistent with X520XXU1AYC5 sources. Do not use the older exp1 firmware assumptions for this build. No hardware validation yet. See the accompanying SM-X520 review and diagnostic kit before testing. Use ./install /opt/x540 only in a clean chroot with an unused prefix. ./remove /opt/x540 removes this version. Running from the extracted x540 directory also works.

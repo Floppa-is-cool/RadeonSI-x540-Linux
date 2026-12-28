@@ -1,0 +1,1431 @@
+Dedicated ARIEL packet and hybrid shader profile.
+Adapted from JimVulkan (MIT, see JimVulkan.LICENSE).
+
+--- a/src/amd/common/ac_cmdbuf.h
++++ b/src/amd/common/ac_cmdbuf.h
+@@ -16,6 +16,10 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++
++/* Dedicated X540 build. Only MGFX screens are admitted. */
++uint32_t ac_titan_remap_dw(uint32_t base, uint32_t dw);
++bool ac_titan_run_split(uint32_t base, uint32_t dw, uint32_t num);
+ 
+ struct ac_cmdbuf {
+    uint32_t cdw;         /* Number of used dwords. */
+@@ -306,7 +310,7 @@
+    do {                                                                                   \
+       assert((reg) >= prefix_name##_REG_OFFSET && (reg) < prefix_name##_REG_END);         \
+       ac_cmdbuf_emit(PKT3(packet, num, 0) | PKT3_RESET_FILTER_CAM_S(reset_filter_cam));   \
+-      ac_cmdbuf_emit((((reg) - prefix_name##_REG_OFFSET) >> 2) | ((idx) << 28));          \
++      ac_cmdbuf_emit(ac_titan_remap_dw(prefix_name##_REG_OFFSET, ((reg) - prefix_name##_REG_OFFSET) >> 2) | ((idx) << 28));          \
+    } while (0)
+ 
+ #define __ac_cmdbuf_set_reg(reg, idx, value, prefix_name, packet)                         \
+--- a/src/amd/common/ac_gpu_info.c
++++ b/src/amd/common/ac_gpu_info.c
+@@ -1425,13 +1425,18 @@
+    }
+ 
+    const bool mgfx = device_info.family == FAMILY_MGFX;
++   /* This isolated RadeonSI build specializes packet emission for ARIEL. */
++   if (!mgfx) {
++      fprintf(stderr, "X540: refusing non-MGFX hardware\n");
++      return AC_QUERY_GPU_INFO_FAIL;
++   }
+    if (mgfx) {
+       /* 0x73a0 is also used by other Exynos parts. Require explicit
+        * selection and a matching direct kernel, not just the PCI ID. */
+       if (!debug_get_bool_option("X540_EXPERIMENTAL", false) ||
+           info->is_virtio || info->drm_major != 3 || info->drm_minor != 49 ||
+           device_info.device_id != 0x73a0 || device_info.external_rev ||
+-          (device_info.chip_rev && (device_info.chip_rev >> 24) != 2) ||
++          (device_info.chip_rev && (device_info.chip_rev >> 16) != 0x0230) ||
+           amdinfo.gb_addr_cfg != 0x142) {
+          fprintf(stderr, "SGPU: unsupported identity or missing X540_EXPERIMENTAL "
+                  "(DRM %u.%u id=%x chip=%x ext=%x GB_ADDR_CONFIG=%x)\n",
+@@ -1595,6 +1600,9 @@
+    ac_fill_tiling_info(info, &amdinfo);
+ 
+    ac_fill_feature_info(info, &device_info);
++   /* Desktop shadow ranges and CLEAR_STATE do not describe the M2 map. */
++   info->has_kernelq_reg_shadowing = false;
++   info->has_clear_state = false;
+ 
+    info->kernel_has_modifiers = has_modifiers(fd) || (info->is_virtio && fd < 0);
+ 
+--- a/src/amd/common/ac_pm4.c
++++ b/src/amd/common/ac_pm4.c
+@@ -10,6 +10,27 @@
+ #include "ac_pm4.h"
+ 
+ #include "sid.h"
++#include "ac_titan_kmap.h"
++
++uint32_t ac_titan_remap_dw(uint32_t base, uint32_t dw)
++{
++   if (base == SI_CONTEXT_REG_OFFSET)
++      return ac_titan_kmap_ctx(dw);
++   if (base == SI_SH_REG_OFFSET)
++      return ac_titan_kmap_sh(dw);
++   if (base == CIK_UCONFIG_REG_OFFSET)
++      return ac_titan_kmap_ucfg(dw);
++   return dw;
++}
++
++bool ac_titan_run_split(uint32_t base, uint32_t dw, uint32_t num)
++{
++   uint32_t first = ac_titan_remap_dw(base, dw);
++   for (unsigned i = 1; i < num; i++)
++      if (ac_titan_remap_dw(base, dw + i) != first + i)
++         return true;
++   return false;
++}
+ 
+ #include <string.h>
+ #include <stdlib.h>
+@@ -388,6 +409,13 @@
+       return;
+    }
+ 
++   if (opcode == PKT3_SET_CONTEXT_REG && reg == 0x29b * 4) {
++      opcode = PKT3_SET_UCONFIG_REG;
++      reg = 0x241 * 4;
++   } else {
++      reg = ac_titan_remap_dw(original_reg - reg, reg >> 2) << 2;
++   }
++
+    if (is_privileged_reg(state, original_reg)) {
+       ac_pm4_set_privileged_reg(state, original_reg, val);
+    } else {
+@@ -402,7 +430,7 @@
+ {
+    if (state->info->uses_kernel_cu_mask) {
+       assert(state->info->gfx_level >= GFX10);
+-      ac_pm4_set_reg_custom(state, reg - SI_SH_REG_OFFSET, val, PKT3_SET_SH_REG_INDEX, 3);
++      ac_pm4_set_reg_custom(state, ac_titan_kmap_sh((reg - SI_SH_REG_OFFSET) >> 2) << 2, val, PKT3_SET_SH_REG_INDEX, 3);
+    } else {
+       ac_pm4_set_reg(state, reg, val);
+    }
+--- /dev/null
++++ b/src/amd/common/ac_titan_kmap.h
+@@ -0,0 +1,400 @@
++/*
++ * Copyright 2026 JimVulkan
++ * SPDX-License-Identifier: MIT
++ */
++
++/* Generated -- do not edit.
++ *
++ * TITAN's register map, from the Samsung kernel's asic_reg/gc/gc_10_4_0_offset_m1.h
++ * (M1 == MGFX1 == Xclipse 530).
++ */
++#ifndef AC_TITAN_KMAP_H
++#define AC_TITAN_KMAP_H
++
++#include <stdint.h>
++
++/* 337 CTX registers move on TITAN. */
++static inline uint32_t
++ac_titan_kmap_ctx(uint32_t dw)
++{
++   switch (dw) {
++   case 0x000: return 0x019;   /* DB_RENDER_CONTROL */
++   case 0x002: return 0x016;   /* DB_DEPTH_VIEW */
++   case 0x004: return 0x017;   /* DB_RENDER_OVERRIDE2 */
++   case 0x005: return 0x00e;   /* DB_HTILE_DATA_BASE */
++   case 0x007: return 0x00f;   /* DB_DEPTH_SIZE_XY */
++   case 0x00f: return 0x007;   /* DB_RESERVED_REG_2 */
++   case 0x016: return 0x002;   /* DB_RESERVED_REG_1 */
++   case 0x017: return 0x004;   /* DB_RESERVED_REG_3 */
++   case 0x018: return 0x2af;   /* DB_SPI_VRS_CENTER_LOCATION */
++   case 0x019: return 0x000;   /* DB_VRS_OVERRIDE_CNTL */
++   case 0x01a: return 0x01f;   /* DB_Z_READ_BASE_HI */
++   case 0x01b: return 0x023;   /* DB_STENCIL_READ_BASE_HI */
++   case 0x01c: return 0x022;   /* DB_Z_WRITE_BASE_HI */
++   case 0x01f: return 0x01a;   /* DB_RMI_L2_CACHE_CONTROL */
++   case 0x08e: return 0x37a;   /* CB_TARGET_MASK */
++   case 0x08f: return 0x37b;   /* CB_SHADER_MASK */
++   case 0x0b4: return 0x117;   /* PA_SC_VPORT_ZMIN_0 */
++   case 0x0b5: return 0x118;   /* PA_SC_VPORT_ZMAX_0 */
++   case 0x0b6: return 0x11f;   /* PA_SC_VPORT_ZMIN_1 */
++   case 0x0b7: return 0x120;   /* PA_SC_VPORT_ZMAX_1 */
++   case 0x0b8: return 0x127;   /* PA_SC_VPORT_ZMIN_2 */
++   case 0x0b9: return 0x128;   /* PA_SC_VPORT_ZMAX_2 */
++   case 0x0ba: return 0x12f;   /* PA_SC_VPORT_ZMIN_3 */
++   case 0x0bb: return 0x130;   /* PA_SC_VPORT_ZMAX_3 */
++   case 0x0bc: return 0x137;   /* PA_SC_VPORT_ZMIN_4 */
++   case 0x0bd: return 0x138;   /* PA_SC_VPORT_ZMAX_4 */
++   case 0x0be: return 0x13f;   /* PA_SC_VPORT_ZMIN_5 */
++   case 0x0bf: return 0x140;   /* PA_SC_VPORT_ZMAX_5 */
++   case 0x0c0: return 0x147;   /* PA_SC_VPORT_ZMIN_6 */
++   case 0x0c1: return 0x148;   /* PA_SC_VPORT_ZMAX_6 */
++   case 0x0c2: return 0x14f;   /* PA_SC_VPORT_ZMIN_7 */
++   case 0x0c3: return 0x150;   /* PA_SC_VPORT_ZMAX_7 */
++   case 0x0c4: return 0x157;   /* PA_SC_VPORT_ZMIN_8 */
++   case 0x0c5: return 0x158;   /* PA_SC_VPORT_ZMAX_8 */
++   case 0x0c6: return 0x15f;   /* PA_SC_VPORT_ZMIN_9 */
++   case 0x0c7: return 0x160;   /* PA_SC_VPORT_ZMAX_9 */
++   case 0x0c8: return 0x167;   /* PA_SC_VPORT_ZMIN_10 */
++   case 0x0c9: return 0x168;   /* PA_SC_VPORT_ZMAX_10 */
++   case 0x0ca: return 0x16f;   /* PA_SC_VPORT_ZMIN_11 */
++   case 0x0cb: return 0x170;   /* PA_SC_VPORT_ZMAX_11 */
++   case 0x0cc: return 0x177;   /* PA_SC_VPORT_ZMIN_12 */
++   case 0x0cd: return 0x178;   /* PA_SC_VPORT_ZMAX_12 */
++   case 0x0ce: return 0x17f;   /* PA_SC_VPORT_ZMIN_13 */
++   case 0x0cf: return 0x180;   /* PA_SC_VPORT_ZMAX_13 */
++   case 0x0d0: return 0x187;   /* PA_SC_VPORT_ZMIN_14 */
++   case 0x0d1: return 0x188;   /* PA_SC_VPORT_ZMAX_14 */
++   case 0x0d2: return 0x18f;   /* PA_SC_VPORT_ZMIN_15 */
++   case 0x0d3: return 0x190;   /* PA_SC_VPORT_ZMAX_15 */
++   case 0x10a: return 0x379;   /* CB_COVERAGE_OUT_CONTROL */
++   case 0x10b: return 0x201;   /* DB_STENCIL_CONTROL */
++   case 0x10c: return 0x0fa;   /* DB_STENCILREFMASK */
++   case 0x10d: return 0x0fb;   /* DB_STENCILREFMASK_BF */
++   case 0x10f: return 0x111;   /* PA_CL_VPORT_XSCALE */
++   case 0x110: return 0x112;   /* PA_CL_VPORT_XOFFSET */
++   case 0x111: return 0x113;   /* PA_CL_VPORT_YSCALE */
++   case 0x112: return 0x114;   /* PA_CL_VPORT_YOFFSET */
++   case 0x113: return 0x115;   /* PA_CL_VPORT_ZSCALE */
++   case 0x114: return 0x116;   /* PA_CL_VPORT_ZOFFSET */
++   case 0x115: return 0x119;   /* PA_CL_VPORT_XSCALE_1 */
++   case 0x116: return 0x11a;   /* PA_CL_VPORT_XOFFSET_1 */
++   case 0x117: return 0x11b;   /* PA_CL_VPORT_YSCALE_1 */
++   case 0x118: return 0x11c;   /* PA_CL_VPORT_YOFFSET_1 */
++   case 0x119: return 0x11d;   /* PA_CL_VPORT_ZSCALE_1 */
++   case 0x11a: return 0x11e;   /* PA_CL_VPORT_ZOFFSET_1 */
++   case 0x11b: return 0x121;   /* PA_CL_VPORT_XSCALE_2 */
++   case 0x11c: return 0x122;   /* PA_CL_VPORT_XOFFSET_2 */
++   case 0x11d: return 0x123;   /* PA_CL_VPORT_YSCALE_2 */
++   case 0x11e: return 0x124;   /* PA_CL_VPORT_YOFFSET_2 */
++   case 0x11f: return 0x125;   /* PA_CL_VPORT_ZSCALE_2 */
++   case 0x120: return 0x126;   /* PA_CL_VPORT_ZOFFSET_2 */
++   case 0x121: return 0x129;   /* PA_CL_VPORT_XSCALE_3 */
++   case 0x122: return 0x12a;   /* PA_CL_VPORT_XOFFSET_3 */
++   case 0x123: return 0x12b;   /* PA_CL_VPORT_YSCALE_3 */
++   case 0x124: return 0x12c;   /* PA_CL_VPORT_YOFFSET_3 */
++   case 0x125: return 0x12d;   /* PA_CL_VPORT_ZSCALE_3 */
++   case 0x126: return 0x12e;   /* PA_CL_VPORT_ZOFFSET_3 */
++   case 0x127: return 0x131;   /* PA_CL_VPORT_XSCALE_4 */
++   case 0x128: return 0x132;   /* PA_CL_VPORT_XOFFSET_4 */
++   case 0x129: return 0x133;   /* PA_CL_VPORT_YSCALE_4 */
++   case 0x12a: return 0x134;   /* PA_CL_VPORT_YOFFSET_4 */
++   case 0x12b: return 0x135;   /* PA_CL_VPORT_ZSCALE_4 */
++   case 0x12c: return 0x136;   /* PA_CL_VPORT_ZOFFSET_4 */
++   case 0x12d: return 0x139;   /* PA_CL_VPORT_XSCALE_5 */
++   case 0x12e: return 0x13a;   /* PA_CL_VPORT_XOFFSET_5 */
++   case 0x12f: return 0x13b;   /* PA_CL_VPORT_YSCALE_5 */
++   case 0x130: return 0x13c;   /* PA_CL_VPORT_YOFFSET_5 */
++   case 0x131: return 0x13d;   /* PA_CL_VPORT_ZSCALE_5 */
++   case 0x132: return 0x13e;   /* PA_CL_VPORT_ZOFFSET_5 */
++   case 0x133: return 0x141;   /* PA_CL_VPORT_XSCALE_6 */
++   case 0x134: return 0x142;   /* PA_CL_VPORT_XOFFSET_6 */
++   case 0x135: return 0x143;   /* PA_CL_VPORT_YSCALE_6 */
++   case 0x136: return 0x144;   /* PA_CL_VPORT_YOFFSET_6 */
++   case 0x137: return 0x145;   /* PA_CL_VPORT_ZSCALE_6 */
++   case 0x138: return 0x146;   /* PA_CL_VPORT_ZOFFSET_6 */
++   case 0x139: return 0x149;   /* PA_CL_VPORT_XSCALE_7 */
++   case 0x13a: return 0x14a;   /* PA_CL_VPORT_XOFFSET_7 */
++   case 0x13b: return 0x14b;   /* PA_CL_VPORT_YSCALE_7 */
++   case 0x13c: return 0x14c;   /* PA_CL_VPORT_YOFFSET_7 */
++   case 0x13d: return 0x14d;   /* PA_CL_VPORT_ZSCALE_7 */
++   case 0x13e: return 0x14e;   /* PA_CL_VPORT_ZOFFSET_7 */
++   case 0x13f: return 0x151;   /* PA_CL_VPORT_XSCALE_8 */
++   case 0x140: return 0x152;   /* PA_CL_VPORT_XOFFSET_8 */
++   case 0x141: return 0x153;   /* PA_CL_VPORT_YSCALE_8 */
++   case 0x142: return 0x154;   /* PA_CL_VPORT_YOFFSET_8 */
++   case 0x143: return 0x155;   /* PA_CL_VPORT_ZSCALE_8 */
++   case 0x144: return 0x156;   /* PA_CL_VPORT_ZOFFSET_8 */
++   case 0x145: return 0x159;   /* PA_CL_VPORT_XSCALE_9 */
++   case 0x146: return 0x15a;   /* PA_CL_VPORT_XOFFSET_9 */
++   case 0x147: return 0x15b;   /* PA_CL_VPORT_YSCALE_9 */
++   case 0x148: return 0x15c;   /* PA_CL_VPORT_YOFFSET_9 */
++   case 0x149: return 0x15d;   /* PA_CL_VPORT_ZSCALE_9 */
++   case 0x14a: return 0x15e;   /* PA_CL_VPORT_ZOFFSET_9 */
++   case 0x14b: return 0x161;   /* PA_CL_VPORT_XSCALE_10 */
++   case 0x14c: return 0x162;   /* PA_CL_VPORT_XOFFSET_10 */
++   case 0x14d: return 0x163;   /* PA_CL_VPORT_YSCALE_10 */
++   case 0x14e: return 0x164;   /* PA_CL_VPORT_YOFFSET_10 */
++   case 0x14f: return 0x165;   /* PA_CL_VPORT_ZSCALE_10 */
++   case 0x150: return 0x166;   /* PA_CL_VPORT_ZOFFSET_10 */
++   case 0x151: return 0x169;   /* PA_CL_VPORT_XSCALE_11 */
++   case 0x152: return 0x16a;   /* PA_CL_VPORT_XOFFSET_11 */
++   case 0x153: return 0x16b;   /* PA_CL_VPORT_YSCALE_11 */
++   case 0x154: return 0x16c;   /* PA_CL_VPORT_YOFFSET_11 */
++   case 0x155: return 0x16d;   /* PA_CL_VPORT_ZSCALE_11 */
++   case 0x156: return 0x16e;   /* PA_CL_VPORT_ZOFFSET_11 */
++   case 0x157: return 0x171;   /* PA_CL_VPORT_XSCALE_12 */
++   case 0x158: return 0x172;   /* PA_CL_VPORT_XOFFSET_12 */
++   case 0x159: return 0x173;   /* PA_CL_VPORT_YSCALE_12 */
++   case 0x15a: return 0x174;   /* PA_CL_VPORT_YOFFSET_12 */
++   case 0x15b: return 0x175;   /* PA_CL_VPORT_ZSCALE_12 */
++   case 0x15c: return 0x176;   /* PA_CL_VPORT_ZOFFSET_12 */
++   case 0x15d: return 0x179;   /* PA_CL_VPORT_XSCALE_13 */
++   case 0x15e: return 0x17a;   /* PA_CL_VPORT_XOFFSET_13 */
++   case 0x15f: return 0x17b;   /* PA_CL_VPORT_YSCALE_13 */
++   case 0x160: return 0x17c;   /* PA_CL_VPORT_YOFFSET_13 */
++   case 0x161: return 0x17d;   /* PA_CL_VPORT_ZSCALE_13 */
++   case 0x162: return 0x17e;   /* PA_CL_VPORT_ZOFFSET_13 */
++   case 0x163: return 0x181;   /* PA_CL_VPORT_XSCALE_14 */
++   case 0x164: return 0x182;   /* PA_CL_VPORT_XOFFSET_14 */
++   case 0x165: return 0x183;   /* PA_CL_VPORT_YSCALE_14 */
++   case 0x166: return 0x184;   /* PA_CL_VPORT_YOFFSET_14 */
++   case 0x167: return 0x185;   /* PA_CL_VPORT_ZSCALE_14 */
++   case 0x168: return 0x186;   /* PA_CL_VPORT_ZOFFSET_14 */
++   case 0x169: return 0x189;   /* PA_CL_VPORT_XSCALE_15 */
++   case 0x16a: return 0x18a;   /* PA_CL_VPORT_XOFFSET_15 */
++   case 0x16b: return 0x18b;   /* PA_CL_VPORT_YSCALE_15 */
++   case 0x16c: return 0x18c;   /* PA_CL_VPORT_YOFFSET_15 */
++   case 0x16d: return 0x18d;   /* PA_CL_VPORT_ZSCALE_15 */
++   case 0x16e: return 0x18e;   /* PA_CL_VPORT_ZOFFSET_15 */
++   case 0x16f: return 0x0b4;   /* PA_CL_UCP_0_X */
++   case 0x170: return 0x0b5;   /* PA_CL_UCP_0_Y */
++   case 0x171: return 0x0b6;   /* PA_CL_UCP_0_Z */
++   case 0x172: return 0x0b7;   /* PA_CL_UCP_0_W */
++   case 0x173: return 0x0b8;   /* PA_CL_UCP_1_X */
++   case 0x174: return 0x0b9;   /* PA_CL_UCP_1_Y */
++   case 0x175: return 0x0ba;   /* PA_CL_UCP_1_Z */
++   case 0x176: return 0x0bb;   /* PA_CL_UCP_1_W */
++   case 0x177: return 0x0bc;   /* PA_CL_UCP_2_X */
++   case 0x178: return 0x0bd;   /* PA_CL_UCP_2_Y */
++   case 0x179: return 0x0be;   /* PA_CL_UCP_2_Z */
++   case 0x17a: return 0x0bf;   /* PA_CL_UCP_2_W */
++   case 0x17b: return 0x0c0;   /* PA_CL_UCP_3_X */
++   case 0x17c: return 0x0c1;   /* PA_CL_UCP_3_Y */
++   case 0x17d: return 0x0c2;   /* PA_CL_UCP_3_Z */
++   case 0x17e: return 0x0c3;   /* PA_CL_UCP_3_W */
++   case 0x17f: return 0x0c4;   /* PA_CL_UCP_4_X */
++   case 0x180: return 0x0c5;   /* PA_CL_UCP_4_Y */
++   case 0x181: return 0x0c6;   /* PA_CL_UCP_4_Z */
++   case 0x182: return 0x0c7;   /* PA_CL_UCP_4_W */
++   case 0x183: return 0x0c8;   /* PA_CL_UCP_5_X */
++   case 0x184: return 0x0c9;   /* PA_CL_UCP_5_Y */
++   case 0x185: return 0x0ca;   /* PA_CL_UCP_5_Z */
++   case 0x186: return 0x0cb;   /* PA_CL_UCP_5_W */
++   case 0x187: return 0x0cc;   /* PA_CL_PROG_NEAR_CLIP_Z */
++   case 0x188: return 0x0cd;   /* PA_RATE_CNTL */
++   case 0x191: return 0x199;   /* SPI_PS_INPUT_CNTL_0 */
++   case 0x192: return 0x19a;   /* SPI_PS_INPUT_CNTL_1 */
++   case 0x193: return 0x19b;   /* SPI_PS_INPUT_CNTL_2 */
++   case 0x194: return 0x19c;   /* SPI_PS_INPUT_CNTL_3 */
++   case 0x195: return 0x19d;   /* SPI_PS_INPUT_CNTL_4 */
++   case 0x196: return 0x19e;   /* SPI_PS_INPUT_CNTL_5 */
++   case 0x197: return 0x19f;   /* SPI_PS_INPUT_CNTL_6 */
++   case 0x198: return 0x1a0;   /* SPI_PS_INPUT_CNTL_7 */
++   case 0x199: return 0x1a1;   /* SPI_PS_INPUT_CNTL_8 */
++   case 0x19a: return 0x1a2;   /* SPI_PS_INPUT_CNTL_9 */
++   case 0x19b: return 0x1a3;   /* SPI_PS_INPUT_CNTL_10 */
++   case 0x19c: return 0x1a4;   /* SPI_PS_INPUT_CNTL_11 */
++   case 0x19d: return 0x1a5;   /* SPI_PS_INPUT_CNTL_12 */
++   case 0x19e: return 0x1a6;   /* SPI_PS_INPUT_CNTL_13 */
++   case 0x19f: return 0x1a7;   /* SPI_PS_INPUT_CNTL_14 */
++   case 0x1a0: return 0x1a8;   /* SPI_PS_INPUT_CNTL_15 */
++   case 0x1a1: return 0x1a9;   /* SPI_PS_INPUT_CNTL_16 */
++   case 0x1a2: return 0x1aa;   /* SPI_PS_INPUT_CNTL_17 */
++   case 0x1a3: return 0x1ab;   /* SPI_PS_INPUT_CNTL_18 */
++   case 0x1a4: return 0x1ac;   /* SPI_PS_INPUT_CNTL_19 */
++   case 0x1a5: return 0x1ad;   /* SPI_PS_INPUT_CNTL_20 */
++   case 0x1a6: return 0x1ae;   /* SPI_PS_INPUT_CNTL_21 */
++   case 0x1a7: return 0x1af;   /* SPI_PS_INPUT_CNTL_22 */
++   case 0x1a8: return 0x1b0;   /* SPI_PS_INPUT_CNTL_23 */
++   case 0x1a9: return 0x1b1;   /* SPI_PS_INPUT_CNTL_24 */
++   case 0x1aa: return 0x1b2;   /* SPI_PS_INPUT_CNTL_25 */
++   case 0x1ab: return 0x1b3;   /* SPI_PS_INPUT_CNTL_26 */
++   case 0x1ac: return 0x1b4;   /* SPI_PS_INPUT_CNTL_27 */
++   case 0x1ad: return 0x1b5;   /* SPI_PS_INPUT_CNTL_28 */
++   case 0x1ae: return 0x1b6;   /* SPI_PS_INPUT_CNTL_29 */
++   case 0x1af: return 0x1b7;   /* SPI_PS_INPUT_CNTL_30 */
++   case 0x1b0: return 0x1b8;   /* SPI_PS_INPUT_CNTL_31 */
++   case 0x1b1: return 0x1c3;   /* SPI_VS_OUT_CONFIG */
++   case 0x1b3: return 0x197;   /* SPI_PS_INPUT_ENA */
++   case 0x1b4: return 0x198;   /* SPI_PS_INPUT_ADDR */
++   case 0x1b5: return 0x191;   /* SPI_INTERP_CONTROL_0 */
++   case 0x1b6: return 0x1c4;   /* SPI_PS_IN_CONTROL */
++   case 0x1b7: return 0x1c2;   /* SPI_BARYC_SSAA_CNTL */
++   case 0x1b8: return 0x196;   /* SPI_BARYC_CNTL */
++   case 0x1c2: return 0x192;   /* SPI_SHADER_IDX_FORMAT */
++   case 0x1c3: return 0x193;   /* SPI_SHADER_POS_FORMAT */
++   case 0x1c4: return 0x194;   /* SPI_SHADER_Z_FORMAT */
++   case 0x1c5: return 0x195;   /* SPI_SHADER_COL_FORMAT */
++   case 0x201: return 0x01b;   /* DB_EQAA */
++   case 0x202: return 0x378;   /* CB_COLOR_CONTROL */
++   case 0x204: return 0x205;   /* PA_CL_CLIP_CNTL */
++   case 0x205: return 0x204;   /* PA_SU_SC_MODE_CNTL */
++   case 0x291: return 0x2a9;   /* VGT_GS_ONCHIP_CNTL */
++   case 0x292: return 0x310;   /* PA_SC_MODE_CNTL_0 */
++   case 0x2a1: return 0x2a5;   /* VGT_PRIMITIVEID_EN */
++   case 0x2a6: return 0x2a8;   /* VGT_DRAW_PAYLOAD_CNTL */
++   case 0x2aa: return 0x2db;   /* IA_MULTI_VGT_PARAM */
++   case 0x2ab: return 0x2d0;   /* VGT_ESGS_RING_ITEMSIZE */
++   case 0x2ad: return 0x2a7;   /* VGT_REUSE_OFF */
++   case 0x2af: return 0x018;   /* DB_HTILE_SURFACE */
++   case 0x2d5: return 0x2a6;   /* VGT_SHADER_STAGES_EN */
++   case 0x2db: return 0x2aa;   /* VGT_TF_PARAM */
++   case 0x2dc: return 0x01c;   /* DB_ALPHA_TO_MASK */
++   case 0x2e4: return 0x2cf;   /* VGT_GS_INSTANCE_CNT */
++   case 0x2f5: return 0x2fc;   /* PA_SC_CENTROID_PRIORITY_0 */
++   case 0x2f6: return 0x2fd;   /* PA_SC_CENTROID_PRIORITY_1 */
++   case 0x2fa: return 0x10d;   /* PA_CL_GB_VERT_CLIP_ADJ */
++   case 0x2fb: return 0x10e;   /* PA_CL_GB_VERT_DISC_ADJ */
++   case 0x2fc: return 0x10f;   /* PA_CL_GB_HORZ_CLIP_ADJ */
++   case 0x2fd: return 0x110;   /* PA_CL_GB_HORZ_DISC_ADJ */
++   case 0x310: return 0x316;   /* PA_SC_SHADER_CONTROL */
++   case 0x313: return 0x315;   /* PA_SC_CONSERVATIVE_RASTERIZATION_CNTL */
++   case 0x315: return 0x313;   /* PA_SC_BINNER_CNTL_2 */
++   case 0x31b: return 0x319;   /* CB_COLOR0_VIEW */
++   case 0x31c: return 0x360;   /* CB_COLOR0_INFO */
++   case 0x31d: return 0x31a;   /* CB_COLOR0_ATTRIB */
++   case 0x31e: return 0x31b;   /* CB_COLOR0_DCC_CONTROL */
++   case 0x31f: return 0x31c;   /* CB_COLOR0_CMASK */
++   case 0x321: return 0x31d;   /* CB_COLOR0_FMASK */
++   case 0x323: return 0x368;   /* CB_COLOR0_CLEAR_WORD0 */
++   case 0x324: return 0x369;   /* CB_COLOR0_CLEAR_WORD1 */
++   case 0x325: return 0x31e;   /* CB_COLOR0_DCC_BASE */
++   case 0x327: return 0x321;   /* CB_COLOR1_BASE */
++   case 0x32a: return 0x322;   /* CB_COLOR1_VIEW */
++   case 0x32b: return 0x361;   /* CB_COLOR1_INFO */
++   case 0x32c: return 0x323;   /* CB_COLOR1_ATTRIB */
++   case 0x32d: return 0x324;   /* CB_COLOR1_DCC_CONTROL */
++   case 0x32e: return 0x325;   /* CB_COLOR1_CMASK */
++   case 0x330: return 0x326;   /* CB_COLOR1_FMASK */
++   case 0x332: return 0x36a;   /* CB_COLOR1_CLEAR_WORD0 */
++   case 0x333: return 0x36b;   /* CB_COLOR1_CLEAR_WORD1 */
++   case 0x334: return 0x327;   /* CB_COLOR1_DCC_BASE */
++   case 0x336: return 0x32a;   /* CB_COLOR2_BASE */
++   case 0x339: return 0x32b;   /* CB_COLOR2_VIEW */
++   case 0x33a: return 0x362;   /* CB_COLOR2_INFO */
++   case 0x33b: return 0x32c;   /* CB_COLOR2_ATTRIB */
++   case 0x33c: return 0x32d;   /* CB_COLOR2_DCC_CONTROL */
++   case 0x33d: return 0x32e;   /* CB_COLOR2_CMASK */
++   case 0x33f: return 0x32f;   /* CB_COLOR2_FMASK */
++   case 0x341: return 0x36c;   /* CB_COLOR2_CLEAR_WORD0 */
++   case 0x342: return 0x36d;   /* CB_COLOR2_CLEAR_WORD1 */
++   case 0x343: return 0x330;   /* CB_COLOR2_DCC_BASE */
++   case 0x345: return 0x333;   /* CB_COLOR3_BASE */
++   case 0x348: return 0x334;   /* CB_COLOR3_VIEW */
++   case 0x349: return 0x363;   /* CB_COLOR3_INFO */
++   case 0x34a: return 0x335;   /* CB_COLOR3_ATTRIB */
++   case 0x34b: return 0x336;   /* CB_COLOR3_DCC_CONTROL */
++   case 0x34c: return 0x337;   /* CB_COLOR3_CMASK */
++   case 0x34e: return 0x338;   /* CB_COLOR3_FMASK */
++   case 0x350: return 0x36e;   /* CB_COLOR3_CLEAR_WORD0 */
++   case 0x351: return 0x36f;   /* CB_COLOR3_CLEAR_WORD1 */
++   case 0x352: return 0x339;   /* CB_COLOR3_DCC_BASE */
++   case 0x354: return 0x33c;   /* CB_COLOR4_BASE */
++   case 0x357: return 0x33d;   /* CB_COLOR4_VIEW */
++   case 0x358: return 0x364;   /* CB_COLOR4_INFO */
++   case 0x359: return 0x33e;   /* CB_COLOR4_ATTRIB */
++   case 0x35a: return 0x33f;   /* CB_COLOR4_DCC_CONTROL */
++   case 0x35b: return 0x340;   /* CB_COLOR4_CMASK */
++   case 0x35d: return 0x341;   /* CB_COLOR4_FMASK */
++   case 0x35f: return 0x370;   /* CB_COLOR4_CLEAR_WORD0 */
++   case 0x360: return 0x371;   /* CB_COLOR4_CLEAR_WORD1 */
++   case 0x361: return 0x342;   /* CB_COLOR4_DCC_BASE */
++   case 0x363: return 0x345;   /* CB_COLOR5_BASE */
++   case 0x366: return 0x346;   /* CB_COLOR5_VIEW */
++   case 0x367: return 0x365;   /* CB_COLOR5_INFO */
++   case 0x368: return 0x347;   /* CB_COLOR5_ATTRIB */
++   case 0x369: return 0x348;   /* CB_COLOR5_DCC_CONTROL */
++   case 0x36a: return 0x349;   /* CB_COLOR5_CMASK */
++   case 0x36c: return 0x34a;   /* CB_COLOR5_FMASK */
++   case 0x36e: return 0x372;   /* CB_COLOR5_CLEAR_WORD0 */
++   case 0x36f: return 0x373;   /* CB_COLOR5_CLEAR_WORD1 */
++   case 0x370: return 0x34b;   /* CB_COLOR5_DCC_BASE */
++   case 0x372: return 0x34e;   /* CB_COLOR6_BASE */
++   case 0x375: return 0x34f;   /* CB_COLOR6_VIEW */
++   case 0x376: return 0x366;   /* CB_COLOR6_INFO */
++   case 0x377: return 0x350;   /* CB_COLOR6_ATTRIB */
++   case 0x378: return 0x351;   /* CB_COLOR6_DCC_CONTROL */
++   case 0x379: return 0x352;   /* CB_COLOR6_CMASK */
++   case 0x37b: return 0x353;   /* CB_COLOR6_FMASK */
++   case 0x37d: return 0x374;   /* CB_COLOR6_CLEAR_WORD0 */
++   case 0x37e: return 0x375;   /* CB_COLOR6_CLEAR_WORD1 */
++   case 0x37f: return 0x354;   /* CB_COLOR6_DCC_BASE */
++   case 0x381: return 0x357;   /* CB_COLOR7_BASE */
++   case 0x384: return 0x358;   /* CB_COLOR7_VIEW */
++   case 0x385: return 0x367;   /* CB_COLOR7_INFO */
++   case 0x386: return 0x359;   /* CB_COLOR7_ATTRIB */
++   case 0x387: return 0x35a;   /* CB_COLOR7_DCC_CONTROL */
++   case 0x388: return 0x35b;   /* CB_COLOR7_CMASK */
++   case 0x38a: return 0x35c;   /* CB_COLOR7_FMASK */
++   case 0x38c: return 0x376;   /* CB_COLOR7_CLEAR_WORD0 */
++   case 0x38d: return 0x377;   /* CB_COLOR7_CLEAR_WORD1 */
++   case 0x38e: return 0x35d;   /* CB_COLOR7_DCC_BASE */
++   case 0x3b0: return 0x31f;   /* CB_COLOR0_ATTRIB2 */
++   case 0x3b1: return 0x328;   /* CB_COLOR1_ATTRIB2 */
++   case 0x3b2: return 0x331;   /* CB_COLOR2_ATTRIB2 */
++   case 0x3b3: return 0x33a;   /* CB_COLOR3_ATTRIB2 */
++   case 0x3b4: return 0x343;   /* CB_COLOR4_ATTRIB2 */
++   case 0x3b5: return 0x34c;   /* CB_COLOR5_ATTRIB2 */
++   case 0x3b6: return 0x355;   /* CB_COLOR6_ATTRIB2 */
++   case 0x3b7: return 0x35e;   /* CB_COLOR7_ATTRIB2 */
++   case 0x3b8: return 0x320;   /* CB_COLOR0_ATTRIB3 */
++   case 0x3b9: return 0x329;   /* CB_COLOR1_ATTRIB3 */
++   case 0x3ba: return 0x332;   /* CB_COLOR2_ATTRIB3 */
++   case 0x3bb: return 0x33b;   /* CB_COLOR3_ATTRIB3 */
++   case 0x3bc: return 0x344;   /* CB_COLOR4_ATTRIB3 */
++   case 0x3bd: return 0x34d;   /* CB_COLOR5_ATTRIB3 */
++   case 0x3be: return 0x356;   /* CB_COLOR6_ATTRIB3 */
++   case 0x3bf: return 0x35f;   /* CB_COLOR7_ATTRIB3 */
++   default: return dw;
++   }
++}
++
++/* 13 SH registers move on TITAN. */
++static inline uint32_t
++ac_titan_kmap_sh(uint32_t dw)
++{
++   switch (dw) {
++   case 0x007: return 0x000;   /* SPI_SHADER_PGM_RSRC3_PS */
++   case 0x081: return 0x08b;   /* SPI_SHADER_PGM_RSRC4_GS */
++   case 0x087: return 0x08a;   /* SPI_SHADER_PGM_RSRC3_GS */
++   case 0x08a: return 0x084;   /* SPI_SHADER_PGM_RSRC1_GS */
++   case 0x08b: return 0x085;   /* SPI_SHADER_PGM_RSRC2_GS */
++   case 0x0c8: return 0x086;   /* SPI_SHADER_PGM_LO_ES */
++   case 0x0c9: return 0x087;   /* SPI_SHADER_PGM_HI_ES */
++   case 0x101: return 0x10b;   /* SPI_SHADER_PGM_RSRC4_HS */
++   case 0x107: return 0x10a;   /* SPI_SHADER_PGM_RSRC3_HS */
++   case 0x10a: return 0x104;   /* SPI_SHADER_PGM_RSRC1_HS */
++   case 0x10b: return 0x105;   /* SPI_SHADER_PGM_RSRC2_HS */
++   case 0x148: return 0x106;   /* SPI_SHADER_PGM_LO_LS */
++   case 0x149: return 0x107;   /* SPI_SHADER_PGM_HI_LS */
++   default: return dw;
++   }
++}
++
++/* 2 UCFG registers move on TITAN. */
++static inline uint32_t
++ac_titan_kmap_ucfg(uint32_t dw)
++{
++   switch (dw) {
++   case 0x261: return 0x262;   /* VGT_TF_MEMORY_BASE_HI */
++   case 0x262: return 0x261;   /* GE_USER_VGPR_EN */
++   default: return dw;
++   }
++}
++
++/* Registers that change space (different PM4 opcode), handled at their emission site:
++ *   VGT_GS_OUT_PRIM_TYPE               CTX 0x29b -> UCFG 0x241
++ */
++#define AC_TITAN_KMAP_SPACE_CHANGES 1
++
++#endif
+--- /dev/null
++++ b/src/amd/common/ac_xclipse_ctxinit.h
+@@ -0,0 +1,546 @@
++/*
++ * Copyright 2026 JimVulkan
++ * SPDX-License-Identifier: MIT
++ */
++
++/* GENERATED from a PAL init-IB capture on an A55 (Xclipse 530). Emitted by RADV (radv_queue.c)
++ * and radeonsi (si_state.c) in their preambles.
++ * Context-register defaults the CLEAR_STATE mechanism would establish. Values are what the
++ * hardware is programmed to at init, observed at runtime -- NOT copied from any source. */
++static const struct { uint32_t reg; uint32_t val; } ac_xclipse_ctx_init[] = {
++   {0x028000, 0x00000000}, /* DB_RENDER_CONTROL */
++   {0x028004, 0x00000000}, /* DB_COUNT_CONTROL */
++   {0x028008, 0x00000000}, /* DB_DEPTH_VIEW */
++   {0x02800C, 0x00000000}, /* DB_RENDER_OVERRIDE */
++   {0x028010, 0x00000000}, /* DB_RENDER_OVERRIDE2 */
++   {0x028014, 0x00000000}, /* DB_HTILE_DATA_BASE */
++   {0x028018, 0x00000000}, /* DB_HTILE_DATA_BASE_HI */
++   {0x02801C, 0x00000000}, /* DB_DEPTH_SIZE_XY */
++   {0x028020, 0x00000000}, /* DB_DEPTH_BOUNDS_MIN */
++   {0x028024, 0x00000000}, /* DB_DEPTH_BOUNDS_MAX */
++   {0x028028, 0x00000000}, /* DB_STENCIL_CLEAR */
++   {0x02802C, 0x00000000}, /* DB_DEPTH_CLEAR */
++   {0x028030, 0x00000000}, /* PA_SC_SCREEN_SCISSOR_TL */
++   {0x028034, 0x40004000}, /* PA_SC_SCREEN_SCISSOR_BR */
++   {0x02803C, 0x00000000}, /* DB_RESERVED_REG_2 */
++   {0x028040, 0x00000000}, /* DB_Z_INFO */
++   {0x028044, 0x00000000}, /* DB_STENCIL_INFO */
++   {0x028048, 0x00000000}, /* DB_Z_READ_BASE */
++   {0x02804C, 0x00000000}, /* DB_STENCIL_READ_BASE */
++   {0x028050, 0x00000000}, /* DB_Z_WRITE_BASE */
++   {0x028054, 0x00000000}, /* DB_STENCIL_WRITE_BASE */
++   {0x028058, 0x00000000}, /* DB_RESERVED_REG_1 */
++   {0x02805C, 0x00000000}, /* DB_RESERVED_REG_3 */
++   {0x028060, 0x00000000}, /* DB_COUNT_CONTROL */
++   {0x028064, 0x00000000}, /* DB_VRS_OVERRIDE_CNTL */
++   {0x028068, 0x00000000}, /* DB_Z_READ_BASE_HI */
++   {0x02806C, 0x00000000}, /* DB_STENCIL_READ_BASE_HI */
++   {0x028070, 0x00000000}, /* DB_Z_WRITE_BASE_HI */
++   {0x028074, 0x00000000}, /* DB_STENCIL_WRITE_BASE_HI */
++   {0x028078, 0x00000000}, /* DB_HTILE_DATA_BASE_HI */
++   {0x028088, 0x00000000}, /* DB_STENCIL_REF */
++   {0x02808C, 0x00000000}, /* DB_STENCIL_OPVAL */
++   {0x0281E8, 0x00000000}, /* COHER_DEST_BASE_HI_0 */
++   {0x0281EC, 0x00000000}, /* COHER_DEST_BASE_HI_1 */
++   {0x0281F0, 0x00000000}, /* COHER_DEST_BASE_HI_2 */
++   {0x0281F4, 0x00000000}, /* COHER_DEST_BASE_HI_3 */
++   {0x0281F8, 0x00000000}, /* COHER_DEST_BASE_2 */
++   {0x0281FC, 0x00000000}, /* COHER_DEST_BASE_3 */
++   {0x028200, 0x00000000}, /* PA_SC_WINDOW_OFFSET */
++   {0x028204, 0x80000000}, /* PA_SC_WINDOW_SCISSOR_TL */
++   {0x028208, 0x40004000}, /* PA_SC_WINDOW_SCISSOR_BR */
++   {0x02820C, 0x0000ffff}, /* PA_SC_CLIPRECT_RULE */
++   {0x028210, 0x00000000}, /* PA_SC_CLIPRECT_0_TL */
++   {0x028214, 0x40004000}, /* PA_SC_CLIPRECT_0_BR */
++   {0x028218, 0x00000000}, /* PA_SC_CLIPRECT_1_TL */
++   {0x02821C, 0x40004000}, /* PA_SC_CLIPRECT_1_BR */
++   {0x028220, 0x00000000}, /* PA_SC_CLIPRECT_2_TL */
++   {0x028224, 0x40004000}, /* PA_SC_CLIPRECT_2_BR */
++   {0x028228, 0x00000000}, /* PA_SC_CLIPRECT_3_TL */
++   {0x02822C, 0x40004000}, /* PA_SC_CLIPRECT_3_BR */
++   {0x028234, 0x00000000}, /* PA_SU_HARDWARE_SCREEN_OFFSET */
++   {0x028238, 0x00000000}, /* CB_TARGET_MASK */
++   {0x02823C, 0x00000000}, /* CB_SHADER_MASK */
++   {0x028240, 0x80000000}, /* PA_SC_GENERIC_SCISSOR_TL */
++   {0x028244, 0x40004000}, /* PA_SC_GENERIC_SCISSOR_BR */
++   {0x028248, 0x00000000}, /* COHER_DEST_BASE_0 */
++   {0x02824C, 0x00000000}, /* COHER_DEST_BASE_1 */
++   {0x028250, 0x80000000}, /* PA_SC_VPORT_SCISSOR_0_TL */
++   {0x028254, 0x40004000}, /* PA_SC_VPORT_SCISSOR_0_BR */
++   {0x028258, 0x80000000}, /* PA_SC_VPORT_SCISSOR_1_TL */
++   {0x02825C, 0x40004000}, /* PA_SC_VPORT_SCISSOR_1_BR */
++   {0x028260, 0x80000000}, /* PA_SC_VPORT_SCISSOR_2_TL */
++   {0x028264, 0x40004000}, /* PA_SC_VPORT_SCISSOR_2_BR */
++   {0x028268, 0x80000000}, /* PA_SC_VPORT_SCISSOR_3_TL */
++   {0x02826C, 0x40004000}, /* PA_SC_VPORT_SCISSOR_3_BR */
++   {0x028270, 0x80000000}, /* PA_SC_VPORT_SCISSOR_4_TL */
++   {0x028274, 0x40004000}, /* PA_SC_VPORT_SCISSOR_4_BR */
++   {0x028278, 0x80000000}, /* PA_SC_VPORT_SCISSOR_5_TL */
++   {0x02827C, 0x40004000}, /* PA_SC_VPORT_SCISSOR_5_BR */
++   {0x028280, 0x80000000}, /* PA_SC_VPORT_SCISSOR_6_TL */
++   {0x028284, 0x40004000}, /* PA_SC_VPORT_SCISSOR_6_BR */
++   {0x028288, 0x80000000}, /* PA_SC_VPORT_SCISSOR_7_TL */
++   {0x02828C, 0x40004000}, /* PA_SC_VPORT_SCISSOR_7_BR */
++   {0x028290, 0x80000000}, /* PA_SC_VPORT_SCISSOR_8_TL */
++   {0x028294, 0x40004000}, /* PA_SC_VPORT_SCISSOR_8_BR */
++   {0x028298, 0x80000000}, /* PA_SC_VPORT_SCISSOR_9_TL */
++   {0x02829C, 0x40004000}, /* PA_SC_VPORT_SCISSOR_9_BR */
++   {0x0282A0, 0x80000000}, /* PA_SC_VPORT_SCISSOR_10_TL */
++   {0x0282A4, 0x40004000}, /* PA_SC_VPORT_SCISSOR_10_BR */
++   {0x0282A8, 0x80000000}, /* PA_SC_VPORT_SCISSOR_11_TL */
++   {0x0282AC, 0x40004000}, /* PA_SC_VPORT_SCISSOR_11_BR */
++   {0x0282B0, 0x80000000}, /* PA_SC_VPORT_SCISSOR_12_TL */
++   {0x0282B4, 0x40004000}, /* PA_SC_VPORT_SCISSOR_12_BR */
++   {0x0282B8, 0x80000000}, /* PA_SC_VPORT_SCISSOR_13_TL */
++   {0x0282BC, 0x40004000}, /* PA_SC_VPORT_SCISSOR_13_BR */
++   {0x0282C0, 0x80000000}, /* PA_SC_VPORT_SCISSOR_14_TL */
++   {0x0282C4, 0x40004000}, /* PA_SC_VPORT_SCISSOR_14_BR */
++   {0x0282C8, 0x80000000}, /* PA_SC_VPORT_SCISSOR_15_TL */
++   {0x0282CC, 0x40004000}, /* PA_SC_VPORT_SCISSOR_15_BR */
++   {0x028350, 0x00000000}, /* PA_SC_RASTER_CONFIG */
++   {0x028354, 0x00000000}, /* PA_SC_RASTER_CONFIG_1 */
++   {0x028358, 0x00000000}, /* PA_SC_SCREEN_EXTENT_CONTROL */
++   {0x02835C, 0x00000000}, /* PA_SC_TILE_STEERING_OVERRIDE */
++   {0x028374, 0x00000000}, /* PA_SC_CLIPRECT_0_EXT */
++   {0x028378, 0x00000000}, /* PA_SC_CLIPRECT_1_EXT */
++   {0x02837C, 0x00000000}, /* PA_SC_CLIPRECT_2_EXT */
++   {0x028380, 0x00000000}, /* PA_SC_CLIPRECT_3_EXT */
++   {0x02840C, 0x00000000}, /* VGT_MULTI_PRIM_IB_RESET_INDX */
++   {0x028414, 0x00000000}, /* CB_BLEND_RED */
++   {0x028418, 0x00000000}, /* CB_BLEND_GREEN */
++   {0x02841C, 0x00000000}, /* CB_BLEND_BLUE */
++   {0x028420, 0x00000000}, /* CB_BLEND_ALPHA */
++   {0x028424, 0x00000000}, /* CB_DCC_CONTROL */
++   {0x028428, 0x00000000}, /* CB_COVERAGE_OUT_CONTROL */
++   {0x02842C, 0x00000000}, /* DB_STENCIL_CONTROL */
++   {0x028430, 0x00000000}, /* DB_STENCILREFMASK */
++   {0x028434, 0x00000000}, /* DB_STENCILREFMASK_BF */
++   {0x028438, 0x00000000}, /* PA_CL_GB_HORZ_DISC_ADJ */
++   {0x02843C, 0x00000000}, /* PA_CL_VPORT_XSCALE */
++   {0x028440, 0x00000000}, /* PA_CL_VPORT_XOFFSET */
++   {0x028444, 0x00000000}, /* PA_CL_VPORT_YSCALE */
++   {0x028448, 0x00000000}, /* PA_CL_VPORT_YOFFSET */
++   {0x02844C, 0x00000000}, /* PA_CL_VPORT_ZSCALE */
++   {0x028450, 0x00000000}, /* PA_CL_VPORT_ZOFFSET */
++   {0x028454, 0x00000000}, /* PA_CL_VPORT_XSCALE_1 */
++   {0x028458, 0x00000000}, /* PA_CL_VPORT_XOFFSET_1 */
++   {0x02845C, 0x00000000}, /* PA_CL_VPORT_YSCALE_1 */
++   {0x028460, 0x00000000}, /* PA_CL_VPORT_YOFFSET_1 */
++   {0x028464, 0x00000000}, /* PA_CL_VPORT_ZSCALE_1 */
++   {0x028468, 0x00000000}, /* PA_CL_VPORT_ZOFFSET_1 */
++   {0x02846C, 0x00000000}, /* PA_CL_VPORT_XSCALE_2 */
++   {0x028470, 0x00000000}, /* PA_CL_VPORT_XOFFSET_2 */
++   {0x028474, 0x00000000}, /* PA_CL_VPORT_YSCALE_2 */
++   {0x028478, 0x00000000}, /* PA_CL_VPORT_YOFFSET_2 */
++   {0x02847C, 0x00000000}, /* PA_CL_VPORT_ZSCALE_2 */
++   {0x028480, 0x00000000}, /* PA_CL_VPORT_ZOFFSET_2 */
++   {0x028484, 0x00000000}, /* PA_CL_VPORT_XSCALE_3 */
++   {0x028488, 0x00000000}, /* PA_CL_VPORT_XOFFSET_3 */
++   {0x02848C, 0x00000000}, /* PA_CL_VPORT_YSCALE_3 */
++   {0x028490, 0x00000000}, /* PA_CL_VPORT_YOFFSET_3 */
++   {0x028494, 0x00000000}, /* PA_CL_VPORT_ZSCALE_3 */
++   {0x028498, 0x00000000}, /* PA_CL_VPORT_ZOFFSET_3 */
++   {0x02849C, 0x00000000}, /* PA_CL_VPORT_XSCALE_4 */
++   {0x0284A0, 0x00000000}, /* PA_CL_VPORT_XOFFSET_4 */
++   {0x0284A4, 0x00000000}, /* PA_CL_VPORT_YSCALE_4 */
++   {0x0284A8, 0x00000000}, /* PA_CL_VPORT_YOFFSET_4 */
++   {0x0284AC, 0x00000000}, /* PA_CL_VPORT_ZSCALE_4 */
++   {0x0284B0, 0x00000000}, /* PA_CL_VPORT_ZOFFSET_4 */
++   {0x0284B4, 0x00000000}, /* PA_CL_VPORT_XSCALE_5 */
++   {0x0284B8, 0x00000000}, /* PA_CL_VPORT_XOFFSET_5 */
++   {0x0284BC, 0x00000000}, /* PA_CL_VPORT_YSCALE_5 */
++   {0x0284C0, 0x00000000}, /* PA_CL_VPORT_YOFFSET_5 */
++   {0x0284C4, 0x00000000}, /* PA_CL_VPORT_ZSCALE_5 */
++   {0x0284C8, 0x00000000}, /* PA_CL_VPORT_ZOFFSET_5 */
++   {0x0284CC, 0x00000000}, /* PA_CL_VPORT_XSCALE_6 */
++   {0x0284D0, 0x00000000}, /* PA_CL_VPORT_XOFFSET_6 */
++   {0x0284D4, 0x00000000}, /* PA_CL_VPORT_YSCALE_6 */
++   {0x0284D8, 0x00000000}, /* PA_CL_VPORT_YOFFSET_6 */
++   {0x0284DC, 0x00000000}, /* PA_CL_VPORT_ZSCALE_6 */
++   {0x0284E0, 0x00000000}, /* PA_CL_VPORT_ZOFFSET_6 */
++   {0x0284E4, 0x00000000}, /* PA_CL_VPORT_XSCALE_7 */
++   {0x0284E8, 0x00000000}, /* PA_CL_VPORT_XOFFSET_7 */
++   {0x0284EC, 0x00000000}, /* PA_CL_VPORT_YSCALE_7 */
++   {0x0284F0, 0x00000000}, /* PA_CL_VPORT_YOFFSET_7 */
++   {0x0284F4, 0x00000000}, /* PA_CL_VPORT_ZSCALE_7 */
++   {0x0284F8, 0x00000000}, /* PA_CL_VPORT_ZOFFSET_7 */
++   {0x0284FC, 0x00000000}, /* PA_CL_VPORT_XSCALE_8 */
++   {0x028500, 0x00000000}, /* PA_CL_VPORT_XOFFSET_8 */
++   {0x028504, 0x00000000}, /* PA_CL_VPORT_YSCALE_8 */
++   {0x028508, 0x00000000}, /* PA_CL_VPORT_YOFFSET_8 */
++   {0x02850C, 0x00000000}, /* PA_CL_VPORT_ZSCALE_8 */
++   {0x028510, 0x00000000}, /* PA_CL_VPORT_ZOFFSET_8 */
++   {0x028514, 0x00000000}, /* PA_CL_VPORT_XSCALE_9 */
++   {0x028518, 0x00000000}, /* PA_CL_VPORT_XOFFSET_9 */
++   {0x02851C, 0x00000000}, /* PA_CL_VPORT_YSCALE_9 */
++   {0x028520, 0x00000000}, /* PA_CL_VPORT_YOFFSET_9 */
++   {0x028524, 0x00000000}, /* PA_CL_VPORT_ZSCALE_9 */
++   {0x028528, 0x00000000}, /* PA_CL_VPORT_ZOFFSET_9 */
++   {0x02852C, 0x00000000}, /* PA_CL_VPORT_XSCALE_10 */
++   {0x028530, 0x00000000}, /* PA_CL_VPORT_XOFFSET_10 */
++   {0x028534, 0x00000000}, /* PA_CL_VPORT_YSCALE_10 */
++   {0x028538, 0x00000000}, /* PA_CL_VPORT_YOFFSET_10 */
++   {0x02853C, 0x00000000}, /* PA_CL_VPORT_ZSCALE_10 */
++   {0x028540, 0x00000000}, /* PA_CL_VPORT_ZOFFSET_10 */
++   {0x028544, 0x00000000}, /* PA_CL_VPORT_XSCALE_11 */
++   {0x028548, 0x00000000}, /* PA_CL_VPORT_XOFFSET_11 */
++   {0x02854C, 0x00000000}, /* PA_CL_VPORT_YSCALE_11 */
++   {0x028550, 0x00000000}, /* PA_CL_VPORT_YOFFSET_11 */
++   {0x028554, 0x00000000}, /* PA_CL_VPORT_ZSCALE_11 */
++   {0x028558, 0x00000000}, /* PA_CL_VPORT_ZOFFSET_11 */
++   {0x02855C, 0x00000000}, /* PA_CL_VPORT_XSCALE_12 */
++   {0x028560, 0x00000000}, /* PA_CL_VPORT_XOFFSET_12 */
++   {0x028564, 0x00000000}, /* PA_CL_VPORT_YSCALE_12 */
++   {0x028568, 0x00000000}, /* PA_CL_VPORT_YOFFSET_12 */
++   {0x02856C, 0x00000000}, /* PA_CL_VPORT_ZSCALE_12 */
++   {0x028570, 0x00000000}, /* PA_CL_VPORT_ZOFFSET_12 */
++   {0x028574, 0x00000000}, /* PA_CL_VPORT_XSCALE_13 */
++   {0x028578, 0x00000000}, /* PA_CL_VPORT_XOFFSET_13 */
++   {0x02857C, 0x00000000}, /* PA_CL_VPORT_YSCALE_13 */
++   {0x028580, 0x00000000}, /* PA_CL_VPORT_YOFFSET_13 */
++   {0x028584, 0x00000000}, /* PA_CL_VPORT_ZSCALE_13 */
++   {0x028588, 0x00000000}, /* PA_CL_VPORT_ZOFFSET_13 */
++   {0x02858C, 0x00000000}, /* PA_CL_VPORT_XSCALE_14 */
++   {0x028590, 0x00000000}, /* PA_CL_VPORT_XOFFSET_14 */
++   {0x028594, 0x00000000}, /* PA_CL_VPORT_YSCALE_14 */
++   {0x028598, 0x00000000}, /* PA_CL_VPORT_YOFFSET_14 */
++   {0x02859C, 0x00000000}, /* PA_CL_VPORT_ZSCALE_14 */
++   {0x0285A0, 0x00000000}, /* PA_CL_VPORT_ZOFFSET_14 */
++   {0x0285A4, 0x00000000}, /* PA_CL_VPORT_XSCALE_15 */
++   {0x0285A8, 0x00000000}, /* PA_CL_VPORT_XOFFSET_15 */
++   {0x0285AC, 0x00000000}, /* PA_CL_VPORT_YSCALE_15 */
++   {0x0285B0, 0x00000000}, /* PA_CL_VPORT_YOFFSET_15 */
++   {0x0285B4, 0x00000000}, /* PA_CL_VPORT_ZSCALE_15 */
++   {0x0285B8, 0x00000000}, /* PA_CL_VPORT_ZOFFSET_15 */
++   {0x0285BC, 0x00000000}, /* PA_CL_UCP_0_X */
++   {0x0285C0, 0x00000000}, /* PA_CL_UCP_0_Y */
++   {0x0285C4, 0x00000000}, /* PA_CL_UCP_0_Z */
++   {0x0285C8, 0x00000000}, /* PA_CL_UCP_0_W */
++   {0x0285CC, 0x00000000}, /* PA_CL_UCP_1_X */
++   {0x0285D0, 0x00000000}, /* PA_CL_UCP_1_Y */
++   {0x0285D4, 0x00000000}, /* PA_CL_UCP_1_Z */
++   {0x0285D8, 0x00000000}, /* PA_CL_UCP_1_W */
++   {0x0285DC, 0x00000000}, /* PA_CL_UCP_2_X */
++   {0x0285E0, 0x00000000}, /* PA_CL_UCP_2_Y */
++   {0x0285E4, 0x00000000}, /* PA_CL_UCP_2_Z */
++   {0x0285E8, 0x00000000}, /* PA_CL_UCP_2_W */
++   {0x0285EC, 0x00000000}, /* PA_CL_UCP_3_X */
++   {0x0285F0, 0x00000000}, /* PA_CL_UCP_3_Y */
++   {0x0285F4, 0x00000000}, /* PA_CL_UCP_3_Z */
++   {0x0285F8, 0x00000000}, /* PA_CL_UCP_3_W */
++   {0x0285FC, 0x00000000}, /* PA_CL_UCP_4_X */
++   {0x028600, 0x00000000}, /* PA_CL_UCP_4_Y */
++   {0x028604, 0x00000000}, /* PA_CL_UCP_4_Z */
++   {0x028608, 0x00000000}, /* PA_CL_UCP_4_W */
++   {0x02860C, 0x00000000}, /* PA_CL_UCP_5_X */
++   {0x028610, 0x00000000}, /* PA_CL_UCP_5_Y */
++   {0x028614, 0x00000000}, /* PA_CL_UCP_5_Z */
++   {0x028618, 0x00000000}, /* PA_CL_UCP_5_W */
++   {0x02861C, 0x00000000}, /* PA_CL_PROG_NEAR_CLIP_Z */
++   {0x028620, 0x00000000}, /* PA_CL_VPORT_XOFFSET_15 */
++   {0x028624, 0x00000000}, /* PA_CL_VPORT_YSCALE_15 */
++   {0x028628, 0x00000000}, /* PA_CL_VPORT_YOFFSET_15 */
++   {0x02862C, 0x00000000}, /* PA_CL_VPORT_ZSCALE_15 */
++   {0x028630, 0x00000000}, /* PA_CL_VPORT_ZOFFSET_15 */
++   {0x028634, 0x00000000}, /* PA_SC_VPORT_ZMIN_15 */
++   {0x028638, 0x00000000}, /* PA_SC_VPORT_ZMAX_15 */
++   {0x028640, 0x00000000}, /* SPI_PS_IN_CONTROL */
++   {0x028644, 0x00000000}, /* SPI_PS_INPUT_CNTL_0 */
++   {0x028648, 0x00000000}, /* SPI_PS_INPUT_CNTL_1 */
++   {0x02864C, 0x00000000}, /* SPI_PS_INPUT_CNTL_2 */
++   {0x028650, 0x00000000}, /* SPI_PS_INPUT_CNTL_3 */
++   {0x028654, 0x00000000}, /* SPI_PS_INPUT_CNTL_4 */
++   {0x028658, 0x00000000}, /* SPI_PS_INPUT_CNTL_5 */
++   {0x02865C, 0x00000000}, /* SPI_PS_INPUT_CNTL_6 */
++   {0x028660, 0x00000000}, /* SPI_PS_INPUT_CNTL_7 */
++   {0x028664, 0x00000000}, /* SPI_PS_INPUT_CNTL_8 */
++   {0x028668, 0x00000000}, /* SPI_PS_INPUT_CNTL_9 */
++   {0x02866C, 0x00000000}, /* SPI_PS_INPUT_CNTL_10 */
++   {0x028670, 0x00000000}, /* SPI_PS_INPUT_CNTL_11 */
++   {0x028674, 0x00000000}, /* SPI_PS_INPUT_CNTL_12 */
++   {0x028678, 0x00000000}, /* SPI_PS_INPUT_CNTL_13 */
++   {0x02867C, 0x00000000}, /* SPI_PS_INPUT_CNTL_14 */
++   {0x028680, 0x00000000}, /* SPI_PS_INPUT_CNTL_15 */
++   {0x028684, 0x00000000}, /* SPI_PS_INPUT_CNTL_16 */
++   {0x028688, 0x00000000}, /* SPI_PS_INPUT_CNTL_17 */
++   {0x02868C, 0x00000000}, /* SPI_PS_INPUT_CNTL_18 */
++   {0x028690, 0x00000000}, /* SPI_PS_INPUT_CNTL_19 */
++   {0x028694, 0x00000000}, /* SPI_PS_INPUT_CNTL_20 */
++   {0x028698, 0x00000000}, /* SPI_PS_INPUT_CNTL_21 */
++   {0x02869C, 0x00000000}, /* SPI_PS_INPUT_CNTL_22 */
++   {0x0286A0, 0x00000000}, /* SPI_PS_INPUT_CNTL_23 */
++   {0x0286A4, 0x00000000}, /* SPI_PS_INPUT_CNTL_24 */
++   {0x0286A8, 0x00000000}, /* SPI_PS_INPUT_CNTL_25 */
++   {0x0286AC, 0x00000000}, /* SPI_PS_INPUT_CNTL_26 */
++   {0x0286B0, 0x00000000}, /* SPI_PS_INPUT_CNTL_27 */
++   {0x0286B4, 0x00000000}, /* SPI_PS_INPUT_CNTL_28 */
++   {0x0286B8, 0x00000000}, /* SPI_PS_INPUT_CNTL_29 */
++   {0x0286BC, 0x00000000}, /* SPI_PS_INPUT_CNTL_30 */
++   {0x0286C0, 0x00000000}, /* SPI_PS_INPUT_CNTL_31 */
++   {0x0286C4, 0x00000000}, /* SPI_VS_OUT_CONFIG */
++   {0x0286C8, 0x00000000}, /* SPI_PS_INPUT_CNTL_25 */
++   {0x0286CC, 0x00000000}, /* SPI_PS_INPUT_ENA */
++   {0x0286D0, 0x00000000}, /* SPI_PS_INPUT_ADDR */
++   {0x0286D8, 0x00000000}, /* SPI_PS_IN_CONTROL */
++   {0x0286DC, 0x00000000}, /* SPI_BARYC_SSAA_CNTL */
++   {0x0286E0, 0x00000000}, /* SPI_BARYC_CNTL */
++   {0x0286E4, 0x00000000}, /* SPI_BARYC_SSAA_CNTL */
++   {0x0286E8, 0x00000000}, /* SPI_TMPRING_SIZE */
++   {0x0286EC, 0x00000000}, /* SPI_GFX_SCRATCH_BASE_LO */
++   {0x0286F0, 0x00000000}, /* SPI_GFX_SCRATCH_BASE_HI */
++   {0x028708, 0x00000000}, /* SPI_SHADER_IDX_FORMAT */
++   {0x02870C, 0x00000000}, /* SPI_SHADER_POS_FORMAT */
++   {0x028710, 0x00000000}, /* SPI_SHADER_Z_FORMAT */
++   {0x028754, 0x00000000}, /* SX_PS_DOWNCONVERT */
++   {0x028758, 0x00000000}, /* SX_BLEND_OPT_EPSILON */
++   {0x02875C, 0x00000000}, /* SX_BLEND_OPT_CONTROL */
++   {0x028760, 0x00000000}, /* SX_MRT0_BLEND_OPT */
++   {0x028764, 0x00000000}, /* SX_MRT1_BLEND_OPT */
++   {0x028768, 0x00000000}, /* SX_MRT2_BLEND_OPT */
++   {0x02876C, 0x00000000}, /* SX_MRT3_BLEND_OPT */
++   {0x028770, 0x00000000}, /* SX_MRT4_BLEND_OPT */
++   {0x028774, 0x00000000}, /* SX_MRT5_BLEND_OPT */
++   {0x028778, 0x00000000}, /* SX_MRT6_BLEND_OPT */
++   {0x02877C, 0x00000000}, /* SX_MRT7_BLEND_OPT */
++   {0x028780, 0x00000000}, /* CB_BLEND0_CONTROL */
++   {0x028784, 0x00000000}, /* CB_BLEND1_CONTROL */
++   {0x028788, 0x00000000}, /* CB_BLEND2_CONTROL */
++   {0x02878C, 0x00000000}, /* CB_BLEND3_CONTROL */
++   {0x028790, 0x00000000}, /* CB_BLEND4_CONTROL */
++   {0x028794, 0x00000000}, /* CB_BLEND5_CONTROL */
++   {0x028798, 0x00000000}, /* CB_BLEND6_CONTROL */
++   {0x02879C, 0x00000000}, /* CB_BLEND7_CONTROL */
++   {0x0287D4, 0x00000000}, /* PA_CL_POINT_X_RAD */
++   {0x0287D8, 0x00000000}, /* PA_CL_POINT_Y_RAD */
++   {0x0287DC, 0x00000000}, /* PA_CL_POINT_SIZE */
++   {0x0287E0, 0x00000000}, /* PA_CL_POINT_CULL_RAD */
++   {0x0287FC, 0x00000000}, /* GE_MAX_OUTPUT_PER_SUBGROUP */
++   {0x028800, 0x00000000}, /* DB_DEPTH_CONTROL */
++   {0x028804, 0x00000000}, /* DB_EQAA */
++   {0x028808, 0x00000000}, /* CB_COLOR_CONTROL */
++   {0x02880C, 0x00000000}, /* DB_SHADER_CONTROL */
++   {0x028810, 0x00000000}, /* PA_CL_CLIP_CNTL */
++   {0x028814, 0x00000000}, /* PA_SU_SC_MODE_CNTL */
++   {0x02881C, 0x00000000}, /* PA_CL_VS_OUT_CNTL */
++   {0x028820, 0x00000000}, /* PA_CL_NANINF_CNTL */
++   {0x028824, 0x00000000}, /* PA_SU_LINE_STIPPLE_CNTL */
++   {0x02882C, 0x00000000}, /* PA_SU_PRIM_FILTER_CNTL */
++   {0x028834, 0x00000000}, /* PA_CL_OBJPRIM_ID_CNTL */
++   {0x02883C, 0x00000000}, /* PA_SU_OVER_RASTERIZATION_CNTL */
++   {0x028840, 0x00000000}, /* PA_STEREO_CNTL */
++   {0x028844, 0x00000000}, /* PA_STATE_STEREO_X */
++   {0x028848, 0x00000000}, /* PA_CL_VRS_CNTL */
++   {0x028A08, 0x00000000}, /* PA_SU_LINE_CNTL */
++   {0x028A0C, 0x00000000}, /* PA_SC_LINE_STIPPLE */
++   {0x028A1C, 0x00000000}, /* VGT_HOS_MIN_TESS_LEVEL */
++   {0x028A4C, 0x00000000}, /* PA_SC_MODE_CNTL_1 */
++   {0x028A50, 0x00000000}, /* VGT_ENHANCE */
++   {0x028A8C, 0x00000000}, /* VGT_PRIMITIVEID_RESET */
++   {0x028A94, 0x00000000}, /* VGT_MULTI_PRIM_IB_RESET_EN */
++   {0x028A98, 0x00000000}, /* VGT_DRAW_PAYLOAD_CNTL */
++   {0x028A9C, 0x00000000}, /* VGT_REUSE_OFF */
++   {0x028AA0, 0x00000000}, /* VGT_INSTANCE_STEP_RATE_0 */
++   {0x028AA4, 0x00000000}, /* VGT_INSTANCE_STEP_RATE_1 */
++   {0x028AA8, 0x00000000}, /* IA_MULTI_VGT_PARAM */
++   {0x028AB0, 0x00000000}, /* VGT_GSVS_RING_ITEMSIZE */
++   {0x028AB4, 0x00000000}, /* VGT_REUSE_OFF */
++   {0x028AB8, 0x00000000}, /* VGT_VTX_CNT_EN */
++   {0x028ABC, 0x00000000}, /* DB_HTILE_SURFACE */
++   {0x028AC0, 0x00000000}, /* DB_SRESULTS_COMPARE_STATE0 */
++   {0x028AC4, 0x00000000}, /* DB_SRESULTS_COMPARE_STATE1 */
++   {0x028AC8, 0x00000000}, /* DB_PRELOAD_CONTROL */
++   {0x028AD0, 0x00000000}, /* VGT_STRMOUT_BUFFER_SIZE_0 */
++   {0x028AD4, 0x00000000}, /* VGT_STRMOUT_VTX_STRIDE_0 */
++   {0x028ADC, 0x00000000}, /* VGT_STRMOUT_BUFFER_OFFSET_0 */
++   {0x028AE0, 0x00000000}, /* VGT_STRMOUT_BUFFER_SIZE_1 */
++   {0x028AE4, 0x00000000}, /* VGT_STRMOUT_VTX_STRIDE_1 */
++   {0x028AEC, 0x00000000}, /* VGT_STRMOUT_BUFFER_OFFSET_1 */
++   {0x028AF0, 0x00000000}, /* VGT_STRMOUT_BUFFER_SIZE_2 */
++   {0x028AF4, 0x00000000}, /* VGT_STRMOUT_VTX_STRIDE_2 */
++   {0x028AFC, 0x00000000}, /* VGT_STRMOUT_BUFFER_OFFSET_2 */
++   {0x028B00, 0x00000000}, /* VGT_STRMOUT_BUFFER_SIZE_3 */
++   {0x028B04, 0x00000000}, /* VGT_STRMOUT_VTX_STRIDE_3 */
++   {0x028B0C, 0x00000000}, /* VGT_STRMOUT_BUFFER_OFFSET_3 */
++   {0x028B28, 0x00000000}, /* VGT_STRMOUT_DRAW_OPAQUE_OFFSET */
++   {0x028B2C, 0x00000000}, /* VGT_STRMOUT_DRAW_OPAQUE_BUFFER_FILLED_SIZE */
++   {0x028B30, 0x00000000}, /* VGT_STRMOUT_DRAW_OPAQUE_VERTEX_STRIDE */
++   {0x028B38, 0x00000000}, /* VGT_GS_MAX_VERT_OUT */
++   {0x028B3C, 0x00000000}, /* VGT_GS_INSTANCE_CNT */
++   {0x028B4C, 0x00000000}, /* GE_NGG_SUBGRP_CNTL */
++   {0x028B54, 0x00000000}, /* VGT_SHADER_STAGES_EN */
++   {0x028B58, 0x00000000}, /* VGT_LS_HS_CONFIG */
++   {0x028B5C, 0x00000000}, /* VGT_GS_VERT_ITEMSIZE */
++   {0x028B60, 0x00000000}, /* VGT_GS_VERT_ITEMSIZE_1 */
++   {0x028B64, 0x00000000}, /* VGT_GS_VERT_ITEMSIZE_2 */
++   {0x028B68, 0x00000000}, /* VGT_GS_VERT_ITEMSIZE_3 */
++   {0x028B6C, 0x00000000}, /* VGT_TF_PARAM */
++   {0x028B70, 0x00000000}, /* DB_ALPHA_TO_MASK */
++   {0x028B74, 0x00000000}, /* VGT_DISPATCH_DRAW_INDEX */
++   {0x028B78, 0x00000000}, /* PA_SU_POLY_OFFSET_DB_FMT_CNTL */
++   {0x028B7C, 0x00000000}, /* PA_SU_POLY_OFFSET_CLAMP */
++   {0x028B80, 0x00000000}, /* PA_SU_POLY_OFFSET_FRONT_SCALE */
++   {0x028B84, 0x00000000}, /* PA_SU_POLY_OFFSET_FRONT_OFFSET */
++   {0x028B88, 0x00000000}, /* PA_SU_POLY_OFFSET_BACK_SCALE */
++   {0x028B8C, 0x00000000}, /* PA_SU_POLY_OFFSET_BACK_OFFSET */
++   {0x028BDC, 0x00001000}, /* PA_SC_LINE_CNTL */
++   {0x028BE0, 0x00000000}, /* PA_SC_AA_CONFIG */
++   {0x028BE8, 0x00000000}, /* PA_CL_GB_VERT_CLIP_ADJ */
++   {0x028BEC, 0x00000000}, /* PA_CL_GB_VERT_DISC_ADJ */
++   {0x028BF0, 0x00000000}, /* PA_CL_GB_HORZ_CLIP_ADJ */
++   {0x028BF4, 0x00000000}, /* PA_CL_GB_HORZ_DISC_ADJ */
++   {0x028BF8, 0x00000000}, /* PA_SC_AA_SAMPLE_LOCS_PIXEL_X0Y0_0 */
++   {0x028BFC, 0x00000000}, /* PA_SC_AA_SAMPLE_LOCS_PIXEL_X0Y0_1 */
++   {0x028C00, 0x00000000}, /* PA_SC_AA_SAMPLE_LOCS_PIXEL_X0Y0_2 */
++   {0x028C04, 0x00000000}, /* PA_SC_AA_SAMPLE_LOCS_PIXEL_X0Y0_3 */
++   {0x028C08, 0x00000000}, /* PA_SC_AA_SAMPLE_LOCS_PIXEL_X1Y0_0 */
++   {0x028C0C, 0x00000000}, /* PA_SC_AA_SAMPLE_LOCS_PIXEL_X1Y0_1 */
++   {0x028C10, 0x00000000}, /* PA_SC_AA_SAMPLE_LOCS_PIXEL_X1Y0_2 */
++   {0x028C14, 0x00000000}, /* PA_SC_AA_SAMPLE_LOCS_PIXEL_X1Y0_3 */
++   {0x028C18, 0x00000000}, /* PA_SC_AA_SAMPLE_LOCS_PIXEL_X0Y1_0 */
++   {0x028C1C, 0x00000000}, /* PA_SC_AA_SAMPLE_LOCS_PIXEL_X0Y1_1 */
++   {0x028C20, 0x00000000}, /* PA_SC_AA_SAMPLE_LOCS_PIXEL_X0Y1_2 */
++   {0x028C24, 0x00000000}, /* PA_SC_AA_SAMPLE_LOCS_PIXEL_X0Y1_3 */
++   {0x028C28, 0x00000000}, /* PA_SC_AA_SAMPLE_LOCS_PIXEL_X1Y1_0 */
++   {0x028C2C, 0x00000000}, /* PA_SC_AA_SAMPLE_LOCS_PIXEL_X1Y1_1 */
++   {0x028C30, 0x00000000}, /* PA_SC_AA_SAMPLE_LOCS_PIXEL_X1Y1_2 */
++   {0x028C34, 0x00000000}, /* PA_SC_AA_SAMPLE_LOCS_PIXEL_X1Y1_3 */
++   {0x028C38, 0xffffffff}, /* PA_SC_AA_MASK_X0Y0_X1Y0 */
++   {0x028C3C, 0xffffffff}, /* PA_SC_AA_MASK_X0Y1_X1Y1 */
++   {0x028C40, 0x00000000}, /* PA_SC_SHADER_CONTROL */
++   {0x028C44, 0x00000003}, /* PA_SC_BINNER_CNTL_0 */
++   {0x028C4C, 0x00000000}, /* PA_SC_CONSERVATIVE_RASTERIZATION_CNTL */
++   {0x028C54, 0x00000000}, /* PA_SC_BINNER_CNTL_2 */
++   {0x028C5C, 0x00000000}, /* VGT_OUT_DEALLOC_CNTL */
++   {0x028C60, 0x00000000}, /* CB_COLOR0_BASE */
++   {0x028C64, 0x00000000}, /* CB_COLOR0_PITCH */
++   {0x028C68, 0x00000000}, /* CB_COLOR0_SLICE */
++   {0x028C6C, 0x00000000}, /* CB_COLOR0_VIEW */
++   {0x028C70, 0x00000000}, /* CB_COLOR0_INFO */
++   {0x028C74, 0x00000000}, /* CB_COLOR0_ATTRIB */
++   {0x028C78, 0x00000000}, /* CB_COLOR0_DCC_CONTROL */
++   {0x028C7C, 0x00000000}, /* CB_COLOR0_CMASK */
++   {0x028C80, 0x00000000}, /* CB_COLOR0_CMASK_SLICE */
++   {0x028C84, 0x00000000}, /* CB_COLOR0_FMASK */
++   {0x028C88, 0x00000000}, /* CB_COLOR0_FMASK_SLICE */
++   {0x028C8C, 0x00000000}, /* CB_COLOR0_CLEAR_WORD0 */
++   {0x028C90, 0x00000000}, /* CB_COLOR0_CLEAR_WORD1 */
++   {0x028C94, 0x00000000}, /* CB_COLOR0_DCC_BASE */
++   {0x028C98, 0x00000000}, /* CB_COLOR0_DCC_BASE_EXT */
++   {0x028C9C, 0x00000000}, /* CB_COLOR1_BASE */
++   {0x028CA0, 0x00000000}, /* CB_COLOR1_PITCH */
++   {0x028CA4, 0x00000000}, /* CB_COLOR1_SLICE */
++   {0x028CA8, 0x00000000}, /* CB_COLOR1_VIEW */
++   {0x028CAC, 0x00000000}, /* CB_COLOR1_INFO */
++   {0x028CB0, 0x00000000}, /* CB_COLOR1_ATTRIB */
++   {0x028CB4, 0x00000000}, /* CB_COLOR1_DCC_CONTROL */
++   {0x028CB8, 0x00000000}, /* CB_COLOR1_CMASK */
++   {0x028CBC, 0x00000000}, /* CB_COLOR1_CMASK_SLICE */
++   {0x028CC0, 0x00000000}, /* CB_COLOR1_FMASK */
++   {0x028CC4, 0x00000000}, /* CB_COLOR1_FMASK_SLICE */
++   {0x028CC8, 0x00000000}, /* CB_COLOR1_CLEAR_WORD0 */
++   {0x028CCC, 0x00000000}, /* CB_COLOR1_CLEAR_WORD1 */
++   {0x028CD0, 0x00000000}, /* CB_COLOR1_DCC_BASE */
++   {0x028CD4, 0x00000000}, /* CB_COLOR1_DCC_BASE_EXT */
++   {0x028CD8, 0x00000000}, /* CB_COLOR2_BASE */
++   {0x028CDC, 0x00000000}, /* CB_COLOR2_PITCH */
++   {0x028CE0, 0x00000000}, /* CB_COLOR2_SLICE */
++   {0x028CE4, 0x00000000}, /* CB_COLOR2_VIEW */
++   {0x028CE8, 0x00000000}, /* CB_COLOR2_INFO */
++   {0x028CEC, 0x00000000}, /* CB_COLOR2_ATTRIB */
++   {0x028CF0, 0x00000000}, /* CB_COLOR2_DCC_CONTROL */
++   {0x028CF4, 0x00000000}, /* CB_COLOR2_CMASK */
++   {0x028CF8, 0x00000000}, /* CB_COLOR2_CMASK_SLICE */
++   {0x028CFC, 0x00000000}, /* CB_COLOR2_FMASK */
++   {0x028D00, 0x00000000}, /* CB_COLOR2_FMASK_SLICE */
++   {0x028D04, 0x00000000}, /* CB_COLOR2_CLEAR_WORD0 */
++   {0x028D08, 0x00000000}, /* CB_COLOR2_CLEAR_WORD1 */
++   {0x028D0C, 0x00000000}, /* CB_COLOR2_DCC_BASE */
++   {0x028D10, 0x00000000}, /* CB_COLOR2_DCC_BASE_EXT */
++   {0x028D14, 0x00000000}, /* CB_COLOR3_BASE */
++   {0x028D18, 0x00000000}, /* CB_COLOR3_PITCH */
++   {0x028D1C, 0x00000000}, /* CB_COLOR3_SLICE */
++   {0x028D20, 0x00000000}, /* CB_COLOR3_VIEW */
++   {0x028D24, 0x00000000}, /* CB_COLOR3_INFO */
++   {0x028D28, 0x00000000}, /* CB_COLOR3_ATTRIB */
++   {0x028D2C, 0x00000000}, /* CB_COLOR3_DCC_CONTROL */
++   {0x028D30, 0x00000000}, /* CB_COLOR3_CMASK */
++   {0x028D34, 0x00000000}, /* CB_COLOR3_CMASK_SLICE */
++   {0x028D38, 0x00000000}, /* CB_COLOR3_FMASK */
++   {0x028D3C, 0x00000000}, /* CB_COLOR3_FMASK_SLICE */
++   {0x028D40, 0x00000000}, /* CB_COLOR3_CLEAR_WORD0 */
++   {0x028D44, 0x00000000}, /* CB_COLOR3_CLEAR_WORD1 */
++   {0x028D48, 0x00000000}, /* CB_COLOR3_DCC_BASE */
++   {0x028D4C, 0x00000000}, /* CB_COLOR3_DCC_BASE_EXT */
++   {0x028D50, 0x00000000}, /* CB_COLOR4_BASE */
++   {0x028D54, 0x00000000}, /* CB_COLOR4_PITCH */
++   {0x028D58, 0x00000000}, /* CB_COLOR4_SLICE */
++   {0x028D5C, 0x00000000}, /* CB_COLOR4_VIEW */
++   {0x028D60, 0x00000000}, /* CB_COLOR4_INFO */
++   {0x028D64, 0x00000000}, /* CB_COLOR4_ATTRIB */
++   {0x028D68, 0x00000000}, /* CB_COLOR4_DCC_CONTROL */
++   {0x028D6C, 0x00000000}, /* CB_COLOR4_CMASK */
++   {0x028D70, 0x00000000}, /* CB_COLOR4_CMASK_SLICE */
++   {0x028D74, 0x00000000}, /* CB_COLOR4_FMASK */
++   {0x028D78, 0x00000000}, /* CB_COLOR4_FMASK_SLICE */
++   {0x028D7C, 0x00000000}, /* CB_COLOR4_CLEAR_WORD0 */
++   {0x028D80, 0x00000000}, /* CB_COLOR4_CLEAR_WORD1 */
++   {0x028D84, 0x00000000}, /* CB_COLOR4_DCC_BASE */
++   {0x028D88, 0x00000000}, /* CB_COLOR4_DCC_BASE_EXT */
++   {0x028D8C, 0x00000000}, /* CB_COLOR5_BASE */
++   {0x028D90, 0x00000000}, /* CB_COLOR5_PITCH */
++   {0x028D94, 0x00000000}, /* CB_COLOR5_SLICE */
++   {0x028D98, 0x00000000}, /* CB_COLOR5_VIEW */
++   {0x028D9C, 0x00000000}, /* CB_COLOR5_INFO */
++   {0x028DA0, 0x00000000}, /* CB_COLOR5_ATTRIB */
++   {0x028DA4, 0x00000000}, /* CB_COLOR5_DCC_CONTROL */
++   {0x028DA8, 0x00000000}, /* CB_COLOR5_CMASK */
++   {0x028DAC, 0x00000000}, /* CB_COLOR5_CMASK_SLICE */
++   {0x028DB0, 0x00000000}, /* CB_COLOR5_FMASK */
++   {0x028DB4, 0x00000000}, /* CB_COLOR5_FMASK_SLICE */
++   {0x028DB8, 0x00000000}, /* CB_COLOR5_CLEAR_WORD0 */
++   {0x028DBC, 0x00000000}, /* CB_COLOR5_CLEAR_WORD1 */
++   {0x028DC0, 0x00000000}, /* CB_COLOR5_DCC_BASE */
++   {0x028DC4, 0x00000000}, /* CB_COLOR5_DCC_BASE_EXT */
++   {0x028DC8, 0x00000000}, /* CB_COLOR6_BASE */
++   {0x028DCC, 0x00000000}, /* CB_COLOR6_PITCH */
++   {0x028DD0, 0x00000000}, /* CB_COLOR6_SLICE */
++   {0x028DD4, 0x00000000}, /* CB_COLOR6_VIEW */
++   {0x028DD8, 0x00000000}, /* CB_COLOR6_INFO */
++   {0x028DDC, 0x00000000}, /* CB_COLOR6_ATTRIB */
++   {0x028DE0, 0x00000000}, /* CB_COLOR6_DCC_CONTROL */
++   {0x028DE4, 0x00000000}, /* CB_COLOR6_CMASK */
++   {0x028DE8, 0x00000000}, /* CB_COLOR6_CMASK_SLICE */
++   {0x028DEC, 0x00000000}, /* CB_COLOR6_FMASK */
++   {0x028E40, 0x00000000}, /* CB_COLOR0_BASE_EXT */
++   {0x028E44, 0x00000000}, /* CB_COLOR1_BASE_EXT */
++   {0x028E48, 0x00000000}, /* CB_COLOR2_BASE_EXT */
++   {0x028E4C, 0x00000000}, /* CB_COLOR3_BASE_EXT */
++   {0x028E50, 0x00000000}, /* CB_COLOR4_BASE_EXT */
++   {0x028E54, 0x00000000}, /* CB_COLOR5_BASE_EXT */
++   {0x028E58, 0x00000000}, /* CB_COLOR6_BASE_EXT */
++   {0x028E5C, 0x00000000}, /* CB_COLOR7_BASE_EXT */
++   {0x028E60, 0x00000000}, /* CB_COLOR0_CMASK_BASE_EXT */
++   {0x028E64, 0x00000000}, /* CB_COLOR1_CMASK_BASE_EXT */
++   {0x028E68, 0x00000000}, /* CB_COLOR2_CMASK_BASE_EXT */
++   {0x028E6C, 0x00000000}, /* CB_COLOR3_CMASK_BASE_EXT */
++   {0x028E70, 0x00000000}, /* CB_COLOR4_CMASK_BASE_EXT */
++   {0x028E74, 0x00000000}, /* CB_COLOR5_CMASK_BASE_EXT */
++   {0x028E78, 0x00000000}, /* CB_COLOR6_CMASK_BASE_EXT */
++   {0x028E7C, 0x00000000}, /* CB_COLOR7_CMASK_BASE_EXT */
++   {0x028E80, 0x00000000}, /* CB_COLOR0_FMASK_BASE_EXT */
++   {0x028E84, 0x00000000}, /* CB_COLOR1_FMASK_BASE_EXT */
++   {0x028E88, 0x00000000}, /* CB_COLOR2_FMASK_BASE_EXT */
++   {0x028E8C, 0x00000000}, /* CB_COLOR3_FMASK_BASE_EXT */
++   {0x028E90, 0x00000000}, /* CB_COLOR4_FMASK_BASE_EXT */
++   {0x028E94, 0x00000000}, /* CB_COLOR5_FMASK_BASE_EXT */
++   {0x028E98, 0x00000000}, /* CB_COLOR6_FMASK_BASE_EXT */
++   {0x028E9C, 0x00000000}, /* CB_COLOR7_FMASK_BASE_EXT */
++   {0x028EA0, 0x00000000}, /* CB_COLOR0_DCC_BASE_EXT */
++   {0x028EA4, 0x00000000}, /* CB_COLOR1_DCC_BASE_EXT */
++   {0x028EA8, 0x00000000}, /* CB_COLOR2_DCC_BASE_EXT */
++   {0x028EAC, 0x00000000}, /* CB_COLOR3_DCC_BASE_EXT */
++   {0x028EB0, 0x00000000}, /* CB_COLOR4_DCC_BASE_EXT */
++   {0x028EB4, 0x00000000}, /* CB_COLOR5_DCC_BASE_EXT */
++   {0x028EB8, 0x00000000}, /* CB_COLOR6_DCC_BASE_EXT */
++   {0x028EBC, 0x00000000}, /* CB_COLOR7_DCC_BASE_EXT */
++};
+--- a/src/amd/compiler/aco_interface.cpp
++++ b/src/amd/compiler/aco_interface.cpp
+@@ -153,7 +153,9 @@
+    lower_branches(program.get());
+    validate(program.get());
+ 
+-   if (!options->optimisations_disabled && !(debug_flags & DEBUG_NO_SCHED_VOPD))
++   /* Hybrid Xclipse target. Avoid VOPD and s_delay_alu as in JimVulkan. */
++   const bool ariel = options->family == CHIP_REMBRANDT && options->gfx_level == GFX11;
++   if (!ariel && !options->optimisations_disabled && !(debug_flags & DEBUG_NO_SCHED_VOPD))
+       schedule_vopd(program.get());
+ 
+    /* Schedule hardware instructions for ILP */
+@@ -167,13 +169,13 @@
+ 
+    insert_waitcnt(program.get());
+    insert_NOPs(program.get());
+-   if (program->gfx_level >= GFX11)
++   if (!ariel && program->gfx_level >= GFX11)
+       insert_delay_alu(program.get());
+ 
+    if (program->gfx_level >= GFX10)
+       form_hard_clauses(program.get());
+ 
+-   if (program->gfx_level >= GFX11)
++   if (!ariel && program->gfx_level >= GFX11)
+       combine_delay_alu(program.get());
+ 
+    if (program->collect_statistics || (debug_flags & DEBUG_PERF_INFO))
+--- a/src/gallium/drivers/radeonsi/si_build_pm4.h
++++ b/src/gallium/drivers/radeonsi/si_build_pm4.h
+@@ -12,9 +12,8 @@
+ #define SI_BUILD_PM4_H
+ 
+ #include "ac_cmdbuf_cp.h"
+-
++#include "sid.h"
+ #include "si_pipe.h"
+-#include "sid.h"
+ 
+ #define radeon_begin(cs) struct radeon_cmdbuf *__rcs = (cs); \
+                          ac_cmdbuf_begin(&__rcs->current)
+@@ -47,7 +46,22 @@
+ #define radeon_set_reg_seq(reg, num, idx, prefix_name, packet, reset_filter_cam) do { \
+    assert((reg) >= prefix_name##_REG_OFFSET && (reg) < prefix_name##_REG_END); \
+    radeon_emit(PKT3(packet, num, 0) | PKT3_RESET_FILTER_CAM_S(reset_filter_cam)); \
+-   radeon_emit((((reg) - prefix_name##_REG_OFFSET) >> 2) | ((idx) << 28)); \
++   /* Xclipse 530: apply TITAN's register map, as ac_cmdbuf does (no-op elsewhere). */ \
++   radeon_emit(ac_titan_remap_dw(prefix_name##_REG_OFFSET, ((reg) - prefix_name##_REG_OFFSET) >> 2) | \
++               ((idx) << 28)); \
++} while (0)
++
++/* A run of registers. On the Xclipse 530 a run the map does not keep contiguous goes out one
++ * register at a time. */
++#define radeon_set_reg_run(reg, num, values, prefix_name, packet) do { \
++   if (unlikely(ac_titan_run_split(prefix_name##_REG_OFFSET, \
++                                   ((reg) - prefix_name##_REG_OFFSET) >> 2, (num)))) { \
++      for (unsigned __k = 0; __k < (unsigned)(num); __k++) \
++         radeon_set_reg((reg) + __k * 4, 0, (values)[__k], prefix_name, packet); \
++   } else { \
++      radeon_set_reg_seq(reg, num, 0, prefix_name, packet, 0); \
++      radeon_emit_array(values, num); \
++   } \
+ } while (0)
+ 
+ #define radeon_set_reg(reg, idx, value, prefix_name, packet) do { \
+@@ -74,9 +88,8 @@
+                                       (reg_enum), (reg_enum) + 1, 0x3) || \
+        sctx->tracked_regs.reg_value[(reg_enum)] != __v1 || \
+        sctx->tracked_regs.reg_value[(reg_enum) + 1] != __v2) { \
+-      radeon_set_reg_seq(reg, 2, 0, prefix_name, packet, 0); \
+-      radeon_emit(__v1); \
+-      radeon_emit(__v2); \
++      { const uint32_t __vals[2] = {__v1, __v2}; \
++        radeon_set_reg_run(reg, 2, __vals, prefix_name, packet); } \
+       BITSET_SET_RANGE_INSIDE_WORD(sctx->tracked_regs.reg_saved_mask, \
+                                    (reg_enum), (reg_enum) + 1); \
+       sctx->tracked_regs.reg_value[(reg_enum)] = __v1; \
+@@ -93,10 +106,8 @@
+        sctx->tracked_regs.reg_value[(reg_enum)] != __v1 || \
+        sctx->tracked_regs.reg_value[(reg_enum) + 1] != __v2 || \
+        sctx->tracked_regs.reg_value[(reg_enum) + 2] != __v3) { \
+-      radeon_set_reg_seq(reg, 3, 0, prefix_name, packet, 0); \
+-      radeon_emit(__v1); \
+-      radeon_emit(__v2); \
+-      radeon_emit(__v3); \
++      { const uint32_t __vals[3] = {__v1, __v2, __v3}; \
++        radeon_set_reg_run(reg, 3, __vals, prefix_name, packet); } \
+       BITSET_SET_RANGE_INSIDE_WORD(sctx->tracked_regs.reg_saved_mask, \
+                                    (reg_enum), (reg_enum) + 2); \
+       sctx->tracked_regs.reg_value[(reg_enum)] = __v1; \
+@@ -115,11 +126,8 @@
+        sctx->tracked_regs.reg_value[(reg_enum) + 1] != __v2 || \
+        sctx->tracked_regs.reg_value[(reg_enum) + 2] != __v3 || \
+        sctx->tracked_regs.reg_value[(reg_enum) + 3] != __v4) { \
+-      radeon_set_reg_seq(reg, 4, 0, prefix_name, packet, 0); \
+-      radeon_emit(__v1); \
+-      radeon_emit(__v2); \
+-      radeon_emit(__v3); \
+-      radeon_emit(__v4); \
++      { const uint32_t __vals[4] = {__v1, __v2, __v3, __v4}; \
++        radeon_set_reg_run(reg, 4, __vals, prefix_name, packet); } \
+       BITSET_SET_RANGE_INSIDE_WORD(sctx->tracked_regs.reg_saved_mask, \
+                                    (reg_enum), (reg_enum) + 3); \
+       sctx->tracked_regs.reg_value[(reg_enum)] = __v1; \
+@@ -140,12 +148,8 @@
+        sctx->tracked_regs.reg_value[(reg_enum) + 2] != __v3 || \
+        sctx->tracked_regs.reg_value[(reg_enum) + 3] != __v4 || \
+        sctx->tracked_regs.reg_value[(reg_enum) + 4] != __v5) { \
+-      radeon_set_reg_seq(reg, 5, 0, prefix_name, packet, 0); \
+-      radeon_emit(__v1); \
+-      radeon_emit(__v2); \
+-      radeon_emit(__v3); \
+-      radeon_emit(__v4); \
+-      radeon_emit(__v5); \
++      { const uint32_t __vals[5] = {__v1, __v2, __v3, __v4, __v5}; \
++        radeon_set_reg_run(reg, 5, __vals, prefix_name, packet); } \
+       BITSET_SET_RANGE_INSIDE_WORD(sctx->tracked_regs.reg_saved_mask, \
+                                    (reg_enum), (reg_enum) + 4); \
+       sctx->tracked_regs.reg_value[(reg_enum)] = __v1; \
+@@ -168,13 +172,8 @@
+        sctx->tracked_regs.reg_value[(reg_enum) + 3] != __v4 || \
+        sctx->tracked_regs.reg_value[(reg_enum) + 4] != __v5 || \
+        sctx->tracked_regs.reg_value[(reg_enum) + 5] != __v6) { \
+-      radeon_set_reg_seq(reg, 6, 0, prefix_name, packet, 0); \
+-      radeon_emit(__v1); \
+-      radeon_emit(__v2); \
+-      radeon_emit(__v3); \
+-      radeon_emit(__v4); \
+-      radeon_emit(__v5); \
+-      radeon_emit(__v6); \
++      { const uint32_t __vals[6] = {__v1, __v2, __v3, __v4, __v5, __v6}; \
++        radeon_set_reg_run(reg, 6, __vals, prefix_name, packet); } \
+       BITSET_SET_RANGE_INSIDE_WORD(sctx->tracked_regs.reg_saved_mask, \
+                                    (reg_enum), (reg_enum) + 5); \
+       sctx->tracked_regs.reg_value[(reg_enum)] = __v1; \
+@@ -188,8 +187,7 @@
+ 
+ #define radeon_opt_set_regn(reg, values, saved_values, num, prefix_name, packet) do { \
+    if (memcmp(values, saved_values, sizeof(uint32_t) * (num))) { \
+-      radeon_set_reg_seq(reg, num, 0, prefix_name, packet, 0); \
+-      radeon_emit_array(values, num); \
++      radeon_set_reg_run(reg, num, values, prefix_name, packet); \
+       memcpy(saved_values, values, sizeof(uint32_t) * (num)); \
+    } \
+ } while (0)
+@@ -236,8 +234,12 @@
+ #define radeon_set_sh_reg(reg, value) \
+    ac_cmdbuf_set_sh_reg(reg, value)
+ 
+-#define radeon_opt_set_sh_reg(reg, reg_enum, value) \
+-   radeon_opt_set_reg(reg, reg_enum, 0, value, SI_SH, PKT3_SET_SH_REG)
++/* On the Xclipse 530 the two GS CU-mask registers are not written, as in RADV (the vendor never
++ * writes them either; see ac_titan_sh_suppressed()). */
++#define radeon_opt_set_sh_reg(reg, reg_enum, value) do { \
++   if ((reg) != R_00B21C_SPI_SHADER_PGM_RSRC3_GS && (reg) != R_00B204_SPI_SHADER_PGM_RSRC4_GS) \
++      radeon_opt_set_reg(reg, reg_enum, 0, value, SI_SH, PKT3_SET_SH_REG); \
++} while (0)
+ 
+ #define radeon_opt_set_sh_reg2(reg, reg_enum, v1, v2) \
+    radeon_opt_set_reg2(reg, reg_enum, v1, v2, SI_SH, PKT3_SET_SH_REG)
+--- a/src/gallium/drivers/radeonsi/si_pipe.c
++++ b/src/gallium/drivers/radeonsi/si_pipe.c
+@@ -1340,6 +1340,7 @@
+    sscreen->context_roll_log_filename = debug_get_option("AMD_ROLLS", NULL);
+    sscreen->debug_flags = debug_get_flags_option("R600_DEBUG", radeonsi_debug_options, 0);
+    sscreen->debug_flags |= debug_get_flags_option("AMD_DEBUG", radeonsi_debug_options, 0);
++   sscreen->debug_flags |= DBG(NO_DCC) | DBG(NO_FMASK) | DBG(NO_NGG_CULLING);
+    sscreen->shader_debug_flags = debug_get_flags_option("AMD_DEBUG", radeonsi_shader_debug_options, 0);
+    sscreen->multimedia_debug_flags = debug_get_flags_option("AMD_DEBUG", radeonsi_multimedia_debug_options, 0);
+    test_flags = debug_get_flags_option("AMD_TEST", test_options, 0);
+@@ -1700,7 +1701,12 @@
+ 
+    version = drmGetVersion(fd);
+    if (!version)
+-     return NULL;
++      return NULL;
++   if (version->version_major != 3 || !version->name ||
++       (strcmp(version->name, "amdgpu") && strcmp(version->name, "sgpu"))) {
++      drmFreeVersion(version);
++      return NULL;
++   }
+ 
+ #if AMD_LLVM_AVAILABLE
+    /* LLVM must be initialized before util_queue because both u_queue and LLVM call atexit,
+--- a/src/gallium/drivers/radeonsi/si_shader.c
++++ b/src/gallium/drivers/radeonsi/si_shader.c
+@@ -1041,7 +1041,7 @@
+       progress = true;
+    } else if (nir->info.stage == MESA_SHADER_FRAGMENT && shader->is_monolithic) {
+       ac_nir_lower_ps_late_options late_options = {
+-         .gfx_level = sel->screen->info.gfx_level,
++         .gfx_level = GFX11,
+          .use_aco = nir->info.use_aco_amd,
+          .bc_optimize_for_persp = key->ps.part.prolog.bc_optimize_for_persp,
+          .bc_optimize_for_linear = key->ps.part.prolog.bc_optimize_for_linear,
+--- a/src/gallium/drivers/radeonsi/si_shader_aco.c
++++ b/src/gallium/drivers/radeonsi/si_shader_aco.c
+@@ -44,7 +44,8 @@
+    options->is_opengl = true;
+ 
+    options->family = screen->info.family;
+-   options->gfx_level = screen->info.gfx_level;
++   /* ARIEL uses a GFX11 shader ISA with a GFX10.3 command processor. */
++   options->gfx_level = GFX11;
+    options->address32_hi = screen->info.address32_hi;
+ }
+ 
+--- a/src/gallium/drivers/radeonsi/si_state.c
++++ b/src/gallium/drivers/radeonsi/si_state.c
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include "si_build_pm4.h"
++#include "ac_xclipse_ctxinit.h"
+ #include "si_query.h"
+ #include "si_shader_internal.h"
+ #include "sid.h"
+@@ -2775,6 +2776,25 @@
+          radeon_set_context_reg(R_028EA0_CB_COLOR0_DCC_BASE_EXT + i * 4, cb_surf.cb_dcc_base >> 32);
+          radeon_set_context_reg(R_028EC0_CB_COLOR0_ATTRIB2 + i * 4, cb_surf.cb_color_attrib2);
+          radeon_set_context_reg(R_028EE0_CB_COLOR0_ATTRIB3 + i * 4, cb_surf.cb_color_attrib3);
++      } else if (sctx->gfx_level == GFX10_3) {
++         /* Xclipse 530 (TITAN): the per-MRT block is 9 dwords and CB_COLORi_INFO lives in its own
++          * array, so GFX10's run would land on the wrong registers. Each one goes out on its own
++          * through the map. */
++         radeon_set_context_reg(R_028C60_CB_COLOR0_BASE + i * 0x3C, cb_surf.cb_color_base);
++         radeon_set_context_reg(R_028C6C_CB_COLOR0_VIEW + i * 0x3C, cb_surf.cb_color_view);
++         radeon_set_context_reg(R_028C70_CB_COLOR0_INFO + i * 0x3C, cb_surf.cb_color_info);
++         radeon_set_context_reg(R_028C74_CB_COLOR0_ATTRIB + i * 0x3C, cb_surf.cb_color_attrib);
++         if (mutable_cb_state.dcc_enabled) {
++            radeon_set_context_reg(R_028C78_CB_COLOR0_DCC_CONTROL + i * 0x3C, cb_surf.cb_dcc_control);
++            radeon_set_context_reg(R_028C94_CB_COLOR0_DCC_BASE + i * 0x3C, cb_surf.cb_dcc_base);
++            radeon_set_context_reg(R_028EA0_CB_COLOR0_DCC_BASE_EXT + i * 4, cb_surf.cb_dcc_base >> 32);
++            /* The colour a DCC fast clear stands for. */
++            radeon_set_context_reg(R_028C8C_CB_COLOR0_CLEAR_WORD0 + i * 0x3C, tex->color_clear_value[0]);
++            radeon_set_context_reg(R_028C90_CB_COLOR0_CLEAR_WORD1 + i * 0x3C, tex->color_clear_value[1]);
++         }
++         radeon_set_context_reg(R_028E40_CB_COLOR0_BASE_EXT + i * 4, cb_surf.cb_color_base >> 32);
++         radeon_set_context_reg(R_028EC0_CB_COLOR0_ATTRIB2 + i * 4, cb_surf.cb_color_attrib2);
++         radeon_set_context_reg(R_028EE0_CB_COLOR0_ATTRIB3 + i * 4, cb_surf.cb_color_attrib3);
+       } else if (sctx->gfx_level >= GFX10) {
+          radeon_set_context_reg_seq(R_028C60_CB_COLOR0_BASE + i * 0x3C, 14);
+          radeon_emit(cb_surf.cb_color_base);             /* CB_COLOR0_BASE */
+@@ -2870,7 +2890,8 @@
+          radeon_set_context_reg(R_028014_DB_HTILE_DATA_BASE, ds.u.gfx6.db_htile_data_base);
+          radeon_set_context_reg(R_02801C_DB_DEPTH_SIZE_XY, ds.db_depth_size);
+ 
+-         if (sctx->gfx_level >= GFX11) {
++         /* The Xclipse 530 has no DB_DEPTH_INFO: that offset maps to DB_DEPTH_SIZE_XY's old slot. */
++         if (sctx->gfx_level >= GFX11 || sctx->gfx_level == GFX10_3) {
+             radeon_set_context_reg_seq(R_028040_DB_Z_INFO, 6);
+          } else {
+             radeon_set_context_reg_seq(R_02803C_DB_DEPTH_INFO, 7);
+@@ -2883,12 +2904,21 @@
+          radeon_emit(ds.db_depth_base);   /* DB_Z_WRITE_BASE */
+          radeon_emit(ds.db_stencil_base); /* DB_STENCIL_WRITE_BASE */
+ 
+-         radeon_set_context_reg_seq(R_028068_DB_Z_READ_BASE_HI, 5);
+-         radeon_emit(ds.db_depth_base >> 32);      /* DB_Z_READ_BASE_HI */
+-         radeon_emit(ds.db_stencil_base >> 32);    /* DB_STENCIL_READ_BASE_HI */
+-         radeon_emit(ds.db_depth_base >> 32);      /* DB_Z_WRITE_BASE_HI */
+-         radeon_emit(ds.db_stencil_base >> 32);    /* DB_STENCIL_WRITE_BASE_HI */
+-         radeon_emit(ds.u.gfx6.db_htile_data_base >> 32); /* DB_HTILE_DATA_BASE_HI */
++         if (sctx->gfx_level == GFX10_3) {
++            /* The Xclipse 530 scatters the five high halves; the map places each one. */
++            radeon_set_context_reg(R_028068_DB_Z_READ_BASE_HI, ds.db_depth_base >> 32);
++            radeon_set_context_reg(R_02806C_DB_STENCIL_READ_BASE_HI, ds.db_stencil_base >> 32);
++            radeon_set_context_reg(R_028070_DB_Z_WRITE_BASE_HI, ds.db_depth_base >> 32);
++            radeon_set_context_reg(R_028074_DB_STENCIL_WRITE_BASE_HI, ds.db_stencil_base >> 32);
++            radeon_set_context_reg(R_028078_DB_HTILE_DATA_BASE_HI, ds.u.gfx6.db_htile_data_base >> 32);
++         } else {
++            radeon_set_context_reg_seq(R_028068_DB_Z_READ_BASE_HI, 5);
++            radeon_emit(ds.db_depth_base >> 32);      /* DB_Z_READ_BASE_HI */
++            radeon_emit(ds.db_stencil_base >> 32);    /* DB_STENCIL_READ_BASE_HI */
++            radeon_emit(ds.db_depth_base >> 32);      /* DB_Z_WRITE_BASE_HI */
++            radeon_emit(ds.db_stencil_base >> 32);    /* DB_STENCIL_WRITE_BASE_HI */
++            radeon_emit(ds.u.gfx6.db_htile_data_base >> 32); /* DB_HTILE_DATA_BASE_HI */
++         }
+       } else if (sctx->gfx_level == GFX9) {
+          radeon_set_context_reg_seq(R_028014_DB_HTILE_DATA_BASE, 3);
+          radeon_emit(ds.u.gfx6.db_htile_data_base); /* DB_HTILE_DATA_BASE */
+@@ -4945,7 +4975,7 @@
+    struct si_screen *sscreen = sctx->screen;
+ 
+    /* We need more space because the preamble is large. */
+-   struct si_pm4_state *pm4 = si_pm4_create_sized(sscreen, 214, sctx->is_gfx_queue);
++   struct si_pm4_state *pm4 = si_pm4_create_sized(sscreen, 4096, sctx->is_gfx_queue);
+    if (!pm4) {
+       mesa_loge("failed to allocate memory for cs_preamble_state");
+       return false;
+@@ -4974,12 +5004,16 @@
+          ac_pm4_cmd_add(&pm4->base, EVENT_TYPE(V_028A90_BREAK_BATCH) | EVENT_INDEX(0));
+       }
+ 
+-      if (sctx->gfx_level < GFX11) {
++      if (sscreen->info.has_clear_state) {
+          ac_pm4_cmd_add(&pm4->base, PKT3(PKT3_CLEAR_STATE, 0, 0));
+          ac_pm4_cmd_add(&pm4->base, 0);
+       }
+    }
+ 
++   if (sctx->is_gfx_queue) {
++      for (unsigned i = 0; i < ARRAY_SIZE(ac_xclipse_ctx_init); i++)
++         ac_pm4_set_reg(&pm4->base, ac_xclipse_ctx_init[i].reg, ac_xclipse_ctx_init[i].val);
++   }
+    si_init_compute_preamble_state(sctx, pm4);
+ 
+    if (!sctx->is_gfx_queue)
+@@ -4987,6 +5021,16 @@
+ 
+    /* Graphics registers. */
+    si_init_graphics_preamble_state(sctx, pm4);
++   if (!sscreen->info.has_clear_state) {
++      /* What CLEAR_STATE would have set, as in RADV without it. */
++      for (unsigned i = 0; i < 16; i++) {
++         ac_pm4_set_reg(&pm4->base, R_0282D0_PA_SC_VPORT_ZMIN_0 + i * 8, 0);
++         ac_pm4_set_reg(&pm4->base, R_0282D4_PA_SC_VPORT_ZMAX_0 + i * 8, fui(1.0));
++      }
++      ac_pm4_set_reg(&pm4->base, R_028230_PA_SC_EDGERULE, 0xAAAAAAAA);
++   }
++
++
+ 
+    ac_pm4_set_reg(&pm4->base, R_028708_SPI_SHADER_IDX_FORMAT,
+                   S_028708_IDX0_EXPORT_FORMAT(V_028708_SPI_SHADER_1COMP));
+@@ -5006,7 +5050,7 @@
+                      S_028848_SAMPLE_ITER_COMBINER_MODE(V_028848_SC_VRS_COMB_MODE_OVERRIDE));
+    }
+ 
+-   if (sctx->gfx_level >= GFX11) {
++   if (!sscreen->info.has_clear_state) {
+       /* These are set by CLEAR_STATE on gfx10. We don't use CLEAR_STATE on gfx11. */
+       ac_pm4_set_reg(&pm4->base, R_028034_PA_SC_SCREEN_SCISSOR_BR,
+                      S_028034_BR_X(16384) | S_028034_BR_Y(16384));
+--- a/src/gallium/drivers/radeonsi/si_state_draw.cpp
++++ b/src/gallium/drivers/radeonsi/si_state_draw.cpp
+@@ -630,7 +630,8 @@
+ template<amd_gfx_level GFX_VERSION>
+ static void si_cp_dma_prefetch_inline(struct radeon_cmdbuf *cs, uint64_t address, unsigned size)
+ {
+-   assert(GFX_VERSION >= GFX7);
++   if (GFX_VERSION == GFX10_3)
++      return; /* No CP DMA prefetch on ARIEL. */
+ 
+    if (GFX_VERSION >= GFX11)
+       size = MIN2(size, 32768 - SI_CPDMA_ALIGNMENT);
+@@ -1073,8 +1074,8 @@
+          radeon_opt_set_uconfig_reg(R_030998_VGT_GS_OUT_PRIM_TYPE,
+                                     AC_TRACKED_VGT_GS_OUT_PRIM_TYPE_UCONFIG, sctx->gs_out_prim);
+       } else {
+-         radeon_opt_set_context_reg(R_028A6C_VGT_GS_OUT_PRIM_TYPE,
+-                                    AC_TRACKED_VGT_GS_OUT_PRIM_TYPE, sctx->gs_out_prim);
++         radeon_opt_set_uconfig_reg(0x030904,
++                                    AC_TRACKED_VGT_GS_OUT_PRIM_TYPE_UCONFIG, sctx->gs_out_prim);
+       }
+    }
+ 
+--- a/src/gallium/drivers/radeonsi/si_state_viewport.c
++++ b/src/gallium/drivers/radeonsi/si_state_viewport.c
+@@ -697,7 +697,7 @@
+ {
+    ctx->atoms.s.guardband.emit = si_emit_guardband;
+    ctx->atoms.s.scissors.emit = si_emit_scissors;
+-   if (ctx->gfx_level >= GFX12)
++   if (ctx->gfx_level >= GFX12 || ctx->gfx_level == GFX10_3)
+       ctx->atoms.s.viewports.emit = gfx12_emit_viewport_states;
+    else
+       ctx->atoms.s.viewports.emit = gfx6_emit_viewport_states;

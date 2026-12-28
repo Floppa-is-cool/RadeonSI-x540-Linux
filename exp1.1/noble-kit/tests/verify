@@ -1,0 +1,43 @@
+#!/bin/bash
+# Run in the completed build directory.
+set -eo pipefail
+K=$(cd "$(dirname "$0")/.." && pwd)
+source ./env
+mkdir -p abi-check
+sed 's@<uapi/drm/drm.h>@<drm.h>@' "$K/tests/sgpu_drm.h" >abi-check/amdgpu_drm.h
+for dir in abi-check sys/usr/include/libdrm mesa-26.1.0/include/drm-uapi; do
+ aarch64-linux-gnu-gcc-14 --sysroot="$PWD/sys" -I"$dir" -Isys/usr/include/libdrm "$K/tests/abi.c" -o abi-check/test
+ name=$(basename "$dir")
+ if [[ $name == abi-check ]]; then name=sgpu; fi
+ qemu-aarch64 -L sys abi-check/test >"abi-check/$name.txt"
+ diff -u "$K/evidence/$name.txt" "abi-check/$name.txt"
+done
+echo 'ARM64 ABI baseline matches'
+(cd b && python3 "$K/tests/profile.py" "$K/tests/profile.c")
+base=$PWD/pkg/opt/x540
+(cd "$base" && sha256sum --quiet -c SHA256SUMS)
+mkdir -p abi-check/lib
+cp sys/usr/lib/aarch64-linux-gnu/{ld-linux-aarch64.so.1,libc.so.6,libm.so.6} abi-check/lib/
+q=(qemu-aarch64 -E GBM_BACKEND=dri -E MESA_LOADER_DRIVER_OVERRIDE=radeonsi -E LIBGL_DRIVERS_PATH="$base/lib/dri" -E GBM_BACKENDS_PATH="$base/lib/gbm" abi-check/lib/ld-linux-aarch64.so.1 --inhibit-cache --library-path "$base/lib:$PWD/abi-check/lib")
+for file in "$base"/bin/* "$base"/lib/{libGL.so,libEGL.so,libGLESv1_CM.so,libGLESv2.so,libgbm.so,libgallium-26.1.0.so,dri/radeonsi_dri.so,gbm/dri_gbm.so}; do
+ "${q[@]}" --list "$file" >abi-check/deps
+ echo "ARM64 loaded $file"
+done
+reject(){
+ rc=0
+ "${q[@]}" "$@" || rc=$?
+ test "$rc" = 1
+}
+reject "$base/bin/device" info /dev/null
+reject "$base/bin/device" buffers /nonexistent-x540
+reject "$base/bin/render" /dev/null
+unset DISPLAY
+reject "$base/bin/render" x11
+echo 'Expected negative exits verified'
+t=$(mktemp -d "$PWD/verify.XXXXXX")
+pkg/opt/install "$t/x540"
+if pkg/opt/install "$t/x540"; then exit 1; fi
+pkg/opt/remove "$t/x540"
+test ! -e "$t/x540"
+rmdir "$t"
+echo 'Install, overwrite refusal and removal verified'

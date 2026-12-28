@@ -1,0 +1,2 @@
+source ./env
+meson setup b mesa-26.1.0 --cross-file cross --prefix=/opt/x540 --libdir=lib --buildtype=plain -Dc_args="--sysroot=$PWD/sys -O1" -Dcpp_args="--sysroot=$PWD/sys -O1" -Db_ndebug=true -Dgallium-drivers=radeonsi -Dvulkan-drivers= -Dllvm=disabled -Damd-use-llvm=false -Dplatforms=x11,wayland -Dglx=dri -Degl=enabled -Dgbm=enabled -Dgles1=enabled -Dgles2=enabled -Dvideo-codecs= -Dgallium-va=disabled -Dglvnd=disabled --wrap-mode=nofallback
