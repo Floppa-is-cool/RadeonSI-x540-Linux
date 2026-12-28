@@ -1,0 +1,11 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+D=$(cd "$(dirname "$0")" && pwd)
+B=$(realpath "${1:?new working directory}")
+test ! -e "$B/kit"
+bash "$D/../exp1.4/prepare" "$B"
+cp "$D"/*.patch "$B/kit/patches/"
+sed -i 's/exp1\.4/exp1.5/g' "$B/kit/package" "$B/kit/scripts/remove"
+sed -i 's/Alpha 5/Alpha 9/' "$B/kit/scripts/run"
+cat "$D/README.md" "$D/../exp1.4/README.md" "$D/../exp1.3/README.md" "$D/../exp1.2/README.md" > "$B/kit/REPORT.md"

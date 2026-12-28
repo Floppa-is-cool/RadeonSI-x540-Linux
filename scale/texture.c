@@ -61,7 +61,7 @@ static void wait_once(const char *phase)
     REQUIRE(fence);
     GLenum result=glClientWaitSync(fence,GL_SYNC_FLUSH_COMMANDS_BIT,5000000000ULL);
 #ifdef HOST_CONTROL
-    if(getenv("INJECT_TIMEOUT") && !strcmp(phase,"producer"))result=GL_TIMEOUT_EXPIRED;
+    if(getenv("INJECT_TIMEOUT") && !strcmp(phase,"sample"))result=GL_TIMEOUT_EXPIRED;
 #endif
     printf("FENCE %s result=%#x\n",phase,result);
     REQUIRE(result==GL_ALREADY_SIGNALED || result==GL_CONDITION_SATISFIED);
@@ -69,93 +69,83 @@ static void wait_once(const char *phase)
     gl_ok("fence");
 }
 
-enum { TILE=64, LARGE=256 };
+enum { TILE=64, COUNT=TILE*TILE };
 typedef unsigned char rgba[4];
-static void expected(rgba c,int x,int y,int generated)
+
+static void compare(rgba *pixels)
 {
-    c[0]=generated ? 255-x : x;
-    c[1]=y;
-    c[2]=x^y;
-    c[3]=255;
+    int first=-1, wrong=0, zero=0, sentinel=0, opaque=0, alpha_only=0;
+    for(int i=0;i<COUNT;i++){
+        int x=i%TILE, y=i/TILE;
+        const unsigned char *p=pixels[i];
+        const rgba want={x,y,x^y,255};
+        if(!memcmp(p,(rgba){0,0,0,0},4))zero++;
+        if(!memcmp(p,(rgba){165,165,165,165},4))sentinel++;
+        if(p[3]==255)opaque++;
+        if(memcmp(p,want,4)){
+            if(first<0)first=i;
+            wrong++;
+            if(!memcmp(p,want,3))alpha_only++;
+        }
+    }
+    printf("STATS pixels=4096 mismatch=%d zero=%d sentinel=%d opaque=%d alpha_only=%d\n",
+           wrong,zero,sentinel,opaque,alpha_only);
+    if(first>=0){
+        int x=first%TILE, y=first/TILE;
+        const unsigned char *p=pixels[first];
+        fprintf(stderr,"FAIL texture size=64 tile=0 xy=%d,%d got=%u,%u,%u,%u expected=%d,%d,%d,255\n",
+                x,y,p[0],p[1],p[2],p[3],x,y,x^y);
+        exit(1);
+    }
 }
-static void test_image(int n,int generated,GLuint sampler,GLuint read_fb)
+
+static void test_image(GLuint sampler)
 {
-    static rgba input[LARGE*LARGE];
-    const char *kind=generated?"target":"texture";
-    printf("BEGIN image %s size=%d\n",kind,n);
+    static rgba input[COUNT];
+    puts("BEGIN image texture size=64");
     GLuint tex;
     glGenTextures(1,&tex);
     glBindTexture(GL_TEXTURE_2D,tex);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-    if(!generated)
-        for(int i=0;i<n*n;i++)expected(input[i],i%n,i/n,0);
-    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,n,n,0,GL_RGBA,GL_UNSIGNED_BYTE,generated?NULL:input);
-    gl_ok("glTexImage2D");
-    if(generated){
-        GLuint fb;
-        glGenFramebuffers(1,&fb);
-        glBindFramebuffer(GL_FRAMEBUFFER,fb);
-        glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex,0);
-        glBindTexture(GL_TEXTURE_2D,0);
-        REQUIRE(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
-        GLuint producer=program("producer","#version 330 core\nout vec4 color;"
-            "void main(){ivec2 p=ivec2(gl_FragCoord.xy);"
-            "color=vec4(255-p.x,p.y,p.x^p.y,255)/255.0;}");
-        glUseProgram(producer);
-        glViewport(0,0,n,n);
-        gl_ok("producer state");
-        puts("BEGIN producer draw");
-        glDrawArrays(GL_TRIANGLES,0,3);
-        wait_once("producer");
-        glBindFramebuffer(GL_FRAMEBUFFER,read_fb);
-        glDeleteFramebuffers(1,&fb);
-        glBindTexture(GL_TEXTURE_2D,tex);
-        glDeleteProgram(producer);
-    }else{
-        wait_once("upload");
+    for(int i=0;i<COUNT;i++){
+        int x=i%TILE, y=i/TILE;
+        input[i][0]=x;
+        input[i][1]=y;
+        input[i][2]=x^y;
+        input[i][3]=255;
     }
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,TILE,TILE,0,GL_RGBA,GL_UNSIGNED_BYTE,input);
+    gl_ok("glTexImage2D");
+    wait_once("upload");
     glUseProgram(sampler);
     glViewport(0,0,TILE,TILE);
     GLint origin=glGetUniformLocation(sampler,"origin");
     REQUIRE(origin>=0);
-    int tile=0;
-    for(int y=0;y<n;y+=TILE)for(int x=0;x<n;x+=TILE){
-        printf("BEGIN tile=%d x=%d y=%d\n",tile,x,y);
-        glUniform2i(origin,x,y);
-        gl_ok("sampler state");
-        glDrawArrays(GL_TRIANGLES,0,3);
-        wait_once("sample");
-        rgba pixels[TILE*TILE];
-        memset(pixels,0xa5,sizeof pixels);
-        puts("BEGIN glReadPixels");
-        glReadPixels(0,0,TILE,TILE,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
-        gl_ok("glReadPixels");
+    puts("BEGIN tile=0 x=0 y=0");
+    glUniform2i(origin,0,0);
+    gl_ok("sampler state");
+    glDrawArrays(GL_TRIANGLES,0,3);
+    wait_once("sample");
+    rgba pixels[COUNT];
+    memset(pixels,0xa5,sizeof pixels);
+    puts("BEGIN glReadPixels");
+    glReadPixels(0,0,TILE,TILE,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+    gl_ok("glReadPixels");
 #ifdef HOST_CONTROL
-        if(getenv("INJECT_LAST") && tile==15)pixels[TILE*TILE-1][3]=0;
-        if(getenv("INJECT_TILE") && tile==1)pixels[0][0]^=64;
+    if(getenv("INJECT_LAST"))pixels[COUNT-1][3]=0;
+    if(getenv("INJECT_FIRST"))pixels[0][3]=0;
+    if(getenv("INJECT_ZERO"))memset(pixels,0,sizeof pixels);
 #endif
-        for(int i=0;i<TILE*TILE;i++){
-            int u=x+i%TILE,v=y+i/TILE;
-            rgba want;
-            expected(want,u,v,generated);
-            unsigned char *got=pixels[i];
-            if(memcmp(want,got,4)){
-                fprintf(stderr,"FAIL %s size=%d tile=%d xy=%d,%d got=%u,%u,%u,%u expected=%u,%u,%u,%u\n",
-                    kind,n,tile,u,v,got[0],got[1],got[2],got[3],want[0],want[1],want[2],want[3]);
-                exit(1);
-            }
-        }
-        printf("PASS tile=%d pixels=4096\n",tile++);
-    }
+    compare(pixels);
     glDeleteTextures(1,&tex);
     gl_ok("texture cleanup");
-    printf("PASS image %s size=%d pixels=%d\n",kind,n,n*n);
+    puts("PASS image texture size=64 pixels=4096");
 }
 int main(int argc,char **argv)
 {
     setbuf(stdout,NULL);
-    if(argc!=3 || (strcmp(argv[2],"texture") && strcmp(argv[2],"target")))return 2;
+    if(argc!=3 || strcmp(argv[2],"texture"))return 2;
 #ifdef HOST_CONTROL
     EGLDisplay d=eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,NULL,NULL);
 #else
@@ -203,10 +193,7 @@ int main(int argc,char **argv)
     REQUIRE(image>=0);
     glUniform1i(image,0);
     gl_ok("sampler setup");
-    if(!strcmp(argv[2],"texture")){
-        test_image(TILE,0,sampler,fb);
-        test_image(LARGE,0,sampler,fb);
-    }else test_image(LARGE,1,sampler,fb);
+    test_image(sampler);
     REQUIRE(eglMakeCurrent(d,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT));
     REQUIRE(eglDestroyContext(d,c));
     REQUIRE(eglTerminate(d));

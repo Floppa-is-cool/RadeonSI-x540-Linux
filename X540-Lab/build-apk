@@ -14,7 +14,7 @@ work=$(mktemp -d build/compile.XXXXXXXX)
 mkdir -p "$work"/{classes,gen,dex}
 python3 inputs.py "${1:-inputs/ubuntu-base-24.04.5-base-arm64.tar.gz}" "${2:-inputs/X540-validation-alpha.zip}"
 "$tools/aapt2" compile --dir res -o "$work/res.zip"
-"$tools/aapt2" link --rename-manifest-package org.onelinux.x540lab.alpha8 -I "$platform" --manifest AndroidManifest.xml --java "$work/gen" -A build/assets -0 tar -o "$work/app.apk" "$work/res.zip"
+"$tools/aapt2" link --rename-manifest-package org.onelinux.x540lab.alpha9 -I "$platform" --manifest AndroidManifest.xml --java "$work/gen" -A build/assets -0 tar -o "$work/app.apk" "$work/res.zip"
 java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform:$tools/core-lambda-stubs.jar" -d "$work/classes" java/*.java "$work"/gen/org/onelinux/x540lab/R.java
 "$tools/d8" --release --min-api 29 --lib "$platform" --output "$work/dex" "$work"/classes/org/onelinux/x540lab/*.class
 zip -qj "$work/app.apk" "$work/dex/classes.dex"
@@ -26,7 +26,7 @@ if [ ! -f "$keystore" ];then
  keytool -genkeypair -keystore "$keystore" -storepass:env LAB_PASSWORD -alias lab -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=X540 Lab private alpha'
 fi
 if [ -z "${LAB_PASSWORD:-}" ];then export LAB_PASSWORD=$(cat build/local.password);fi
-apk=build/X540-Lab-alpha8.apk
+apk=build/X540-Lab-alpha9.apk
 "$tools/apksigner" sign --ks "$keystore" --ks-pass env:LAB_PASSWORD --v4-signing-enabled false --out "$apk" "$work/aligned.apk"
 "$tools/apksigner" verify --verbose --print-certs "$apk"
 "$tools/zipalign" -c -p 4 "$apk"

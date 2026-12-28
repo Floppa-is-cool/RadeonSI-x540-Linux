@@ -103,7 +103,7 @@ final class Session {
             LabProtocol.Result result=new LabProtocol.Result(name);
             int code=-1;
             try{
-                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 8 =====");
+                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 9 =====");
                 write(Build.MODEL+"  "+Build.DISPLAY+"  renderD"+chosen);
                 write("Requesting temporary root");
                 code=run(args+script(),result);
@@ -127,8 +127,7 @@ final class Session {
                 else if(name.equals("logs"))message="Device logs appended. Export the transcript.";
                 else if(name.equals("info"))message="Device info passed. Review the log before continuing.";
                 else if(name.equals("buffers"))message="Buffers passed. GPU drawing is still untested.";
-                else if(name.equals("texture"))message="Both texture sizes passed. Save the log before testing the render target.";
-                else message="Render target passed. All 65,536 pixels matched. Export the log.";
+                else message="Texture format passed. All 4,096 pixels matched. Export the log.";
                 if(!edit.putString("status",message).commit()){
                     prefs.edit().putBoolean("stop",true).putString("status","Cannot save results. Stop testing.").apply();
                 }

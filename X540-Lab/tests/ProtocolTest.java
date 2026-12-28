@@ -11,23 +11,23 @@ public final class ProtocolTest {
     public static void main(String[] args)throws Exception{
         String script=Files.readString(Path.of("build/assets/root.sh"));
         String sid="0123456789abcdef0123456789abcdef";
-        String[] commands={"info","buffers","texture","target","logs","cleanup"};
+        String[] commands={"info","buffers","texture","logs","cleanup"};
         for(String c:commands){
-            for(int i=0;i<=4;i++)for(boolean stop:new boolean[]{false,true})for(boolean session:new boolean[]{false,true}){
+            for(int i=0;i<=3;i++)for(boolean stop:new boolean[]{false,true})for(boolean session:new boolean[]{false,true}){
                 boolean allowed=LabProtocol.allowed(c,i,stop,session);
                 if(c.equals("logs")||c.equals("cleanup")) check(allowed==session);
-                else check(allowed==(!stop&&i<4&&commands[i].equals(c)&&session==(i>0)));
+                else check(allowed==(!stop&&i<3&&commands[i].equals(c)&&session==(i>0)));
             }
             Files.writeString(Path.of("build/test/"+c),LabProtocol.command(script,c,sid,128));
             if(c.equals("logs")||c.equals("cleanup"))continue;
             LabProtocol.Result r=new LabProtocol.Result(c);
             check(!r.ok(0));r.line("CHECKED "+c);check(!r.ok(0));
             r.line("END "+c+" exit=0");check(!r.ok(0));r.line("CHECKED "+c);
-            if(c.equals("texture")||c.equals("target")){check(!r.ok(0));r.line("PASS "+c+" complete");}
+            if(c.equals("texture")){check(!r.ok(0));r.line("PASS "+c+" complete");}
             check(r.ok(0));check(!r.ok(124));check(!r.ok(1));
         }
         check(LabProtocol.supported("SM-X520")&&!LabProtocol.supported("SM-A566E")&&!LabProtocol.supported("SM-X526"));
-        bad(()->LabProtocol.command(script,"x11",sid,128));
+        bad(()->LabProtocol.command(script,"target",sid,128));
         bad(()->LabProtocol.command(script,"info",sid+";",128));
         bad(()->LabProtocol.command(script,"info",sid,129));
         System.out.println("PASS stage order, persisted stops, root input validation, evidence and exit gates");

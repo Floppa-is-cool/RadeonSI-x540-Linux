@@ -1,24 +1,41 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Use a prepared Noble cross toolchain and the published driver, never the build tree's Mesa.
+# Use a fresh verified exp1.5 Noble build and the published namespace helper.
 set -eo pipefail
 D=$(cd "$(dirname "$0")/.." && pwd)
-B=$(realpath "${1:?Noble cross build directory}")
+B=$(realpath "${1:?exp1.5 driver build directory}")
 L="$D/X540-Lab"
 A="$D/releases/x540-lab-alpha6"
 T="$L/build/scale"
 mkdir -p "$L/build"
 (cd "$A" && sha256sum --quiet -c SHA256SUMS)
 (cd "$D/releases/x540-lab-alpha5" && sha256sum --quiet -c SHA256SUMS)
+(
+ cd "$B"
+ source ./env
+ cd b
+ python3 "$D/exp1.1/noble-kit/tests/profile.py" "$D/exp1.5/descriptor.c"
+)
 T=$(mktemp -d "$T.XXXXXXXX")
 echo "Build directory $T"
 cd "$T"
 unzip -p "$A/X540-validation-alpha6.zip" payload.tar.gz | tar xzf - x540 mount-private android.sh
-mkdir baseline
-tar xf "$D/releases/x540-lab-alpha5/x540-exp1.4-arm64.tar.xz" -C baseline x540
-diff -qr --no-dereference baseline/x540 x540
-echo '2a0d259b2a128963dfc41de66dc8e4063a302cf9d3d74ff7f3558bf76ad16b89  x540/SHA256SUMS' | sha256sum -c -
 (cd x540 && sha256sum --quiet -c SHA256SUMS)
+mv x540 baseline
+tar xf "$B/x540-arm64.tar.xz" x540
+test "$(cat x540/.x540-id)" = x540-26.1.0-exp1.5-noble
+(cd x540 && sha256sum --quiet -c SHA256SUMS)
+if strings x540/lib/libgallium-26.1.0.so | grep -F 'ARIEL image RGBA8 64x64 format=' >descriptor-marker; then
+ test -s descriptor-marker
+else
+ echo 'Missing exp1.5 format marker' >&2
+ exit 1
+fi
+cmp baseline/bin/device x540/bin/device
+diff -u <(LC_ALL=C sort baseline/runtime.txt) <(LC_ALL=C sort x540/runtime.txt)
+diff -qr --no-dereference --exclude=libgallium-26.1.0.so baseline/lib x540/lib
+test "$(sha256sum baseline/lib/libgallium-26.1.0.so | cut -d' ' -f1)" != "$(sha256sum x540/lib/libgallium-26.1.0.so | cut -d' ' -f1)"
+echo 'PASS unchanged device probe, runtime dependency list and libraries except Gallium'
 unzip -p "$A/X540-Lab-alpha6.apk" assets/bundle.tar | tar -xOf - base.gz >base.gz
 cp "$D/scale/texture.c" .
 (

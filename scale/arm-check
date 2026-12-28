@@ -20,13 +20,14 @@ done
 v=$(readelf --version-info sample | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1)
 echo "Probe highest glibc requirement $v"
 test "$(printf '%s\n' "$v" GLIBC_2.39 | sort -V |tail -1)" = GLIBC_2.39
-for stage in texture target; do
+for stage in texture; do
  sh "$D/X540-Lab/tests/fixture" "$stage" > fixture.log
  "${q[@]}" ubuntu/usr/bin/mawk -v stage="$stage" -f check.awk fixture.log
+ sed 's/levels=1 last=0/levels=7 last=6/' fixture.log | "${q[@]}" ubuntu/usr/bin/mawk -v stage="$stage" -f check.awk
  rc=0
- sed '/^BEGIN tile=5 /d' fixture.log | "${q[@]}" ubuntu/usr/bin/mawk -v stage="$stage" -f check.awk >negative-audit.log || rc=$?
+ sed '/^ARIEL image /d' fixture.log | "${q[@]}" ubuntu/usr/bin/mawk -v stage="$stage" -f check.awk >negative-audit.log || rc=$?
  test "$rc" = 65
- echo "PASS ARM64 mawk accepts $stage evidence and rejects missing tile"
+ echo "PASS ARM64 mawk accepts $stage evidence and rejects missing format"
 done
 rc=0
 timeout 15 "${q[@]}" ./sample /dev/null texture >negative.log 2>&1 || rc=$?

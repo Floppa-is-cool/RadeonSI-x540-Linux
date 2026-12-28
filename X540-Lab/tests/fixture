@@ -11,33 +11,24 @@ case "$1" in
  echo 'PASS GFX COPY_DATA fence and guarded readback'
  echo 'OK amdgpu_device_deinitialize(dev)'
  echo 'OK amdgpu_cs_ctx_free(ctx)';;
- texture|target)
- echo 'GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49, simulated)'
- echo 'PASS GLSL 330 sampler'
- for n in 64 256; do
-  if [ "$1" = target ] && [ "$n" = 64 ]; then continue; fi
-  echo "BEGIN image $1 size=$n"
-  if [ "$1" = target ]; then
-   echo 'PASS GLSL 330 producer'
-   echo 'BEGIN producer draw'
-   echo 'ARIEL CB0 linear=1 dcc=0 info=mock'
-   echo 'ARIEL submit ip=0 bos=3 result=0'
-   echo 'FENCE producer result=0x911c'
-  else
-   echo 'FENCE upload result=0x911a'
-  fi
-  i=0
-  while [ "$i" -lt "$((n*n/4096))" ]; do
-   echo "BEGIN tile=$i x=$((i*64%n)) y=$((i*64/n*64))"
-   echo 'ARIEL CB0 linear=1 dcc=0 info=mock'
-   echo 'ARIEL submit ip=0 bos=3 result=0'
-   echo 'FENCE sample result=0x911c'
-   echo 'ARIEL map linear=1 staging=0 stride=256 format=mock box=64x64'
-   echo "PASS tile=$i pixels=4096"
-   i=$((i+1))
-  done
-  echo "PASS image $1 size=$n pixels=$((n*n))"
- done
- echo "PASS $1 complete";;
+ texture)
+ cat <<'END'
+ELIGIBILITY failures=0
+GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49, simulated)
+PASS GLSL 330 sampler
+BEGIN image texture size=64
+FENCE upload result=0x911a
+BEGIN tile=0 x=0 y=0
+ARIEL image RGBA8 64x64 format=42 original=56 levels=1 last=0
+ARIEL CB0 linear=1 dcc=0 info=mock
+ARIEL submit ip=0 bos=6 result=0
+FENCE sample result=0x911c
+BEGIN glReadPixels
+ARIEL map linear=1 staging=0 stride=256 format=PIPE_FORMAT_R8G8B8A8_UNORM box=64x64
+STATS pixels=4096 mismatch=0 zero=0 sentinel=0 opaque=4096 alpha_only=0
+PASS image texture size=64 pixels=4096
+PASS texture complete
+END
+ ;;
  *) exit 2;;
 esac

@@ -4,7 +4,7 @@ import os,subprocess,tempfile,hashlib,tarfile,io,zipfile,shlex
 from pathlib import Path
 assert os.geteuid()!=0,'Run host tests without root'
 build=Path('build')
-apk=zipfile.ZipFile(build/'X540-Lab-alpha8.apk')
+apk=zipfile.ZipFile(build/'X540-Lab-alpha9.apk')
 bundle=apk.read('assets/bundle.tar')
 shell=apk.read('assets/root.sh').decode()
 assert shell==(build/'assets/root.sh').read_text() and '@BUNDLE@' not in shell
@@ -67,10 +67,9 @@ with tempfile.TemporaryDirectory() as work:
     assert 'Missing prerequisite' in simulate('texture',2)
     assert 'CHECKED buffers' in simulate('buffers',0)
     assert 'CHECKED texture' in simulate('texture',0)
-    assert 'CHECKED target' in simulate('target',0)
     output=simulate('logs',0)
     assert 'results.tsv' in output and 'android.txt' in output and 'LOGS end' in output
-    print('PASS verified extraction, namespace preconditions, four simulated stages and log recovery')
+    print('PASS verified extraction, namespace preconditions, three simulated stages and log recovery')
     (tree/'.active').mkdir()
     assert 'Busy' in simulate('cleanup',75)
     boot.write_text('new-boot')

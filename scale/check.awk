@@ -4,63 +4,48 @@ function reject(reason) {
     bad=1
     exit 65
 }
-BEGIN {
-    if(stage!="texture" && stage!="target")reject("stage")
-    count=stage=="texture"?2:1
+function step(n) {
+    if (pos!=n) reject("order")
+    pos++
 }
+BEGIN { if(stage!="texture")reject("stage") }
 /^FAIL |^STOP / { reject("failure") }
+/^ELIGIBILITY / { if($0!="ELIGIBILITY failures=0")reject("eligibility"); step(0) }
 /^GL_RENDERER=/ {
-    if(index($0,"GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49")!=1 || renderer++)reject("renderer")
+    if(index($0,"GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49,")!=1)reject("renderer")
+    step(1)
 }
-/^PASS GLSL 330 sampler$/ { sampler=1 }
-/^PASS GLSL 330 producer$/ { producer=1 }
-/^BEGIN image / {
-    n=(stage=="texture" && !images)?64:256
-    if(!renderer || !sampler || image || images>=count || $0!="BEGIN image " stage " size=" n)reject("image")
-    image=1
-    tile=ready=draw=submit=cb=0
+/^PASS GLSL 330 sampler$/ { step(2) }
+/^BEGIN image / { if($0!="BEGIN image texture size=64")reject("image"); step(3) }
+/^FENCE / {
+    if(NF!=3 || $3 !~ /^result=0x911[ac]$/)reject("fence")
+    if($2=="upload")step(4)
+    else if($2=="sample")step(7)
+    else reject("unknown fence")
 }
-/^BEGIN producer draw$/ {
-    if(!image || stage!="target" || !producer || ready || draw)reject("producer")
-    draw=1
+/^BEGIN tile=/ { if($0!="BEGIN tile=0 x=0 y=0")reject("tile"); step(5) }
+/^ARIEL image / {
+    if(pos<4 || pos>6 || $0 !~ /^ARIEL image RGBA8 64x64 format=42 original=56 levels=[1-7] last=[0-6]$/)reject("format")
+    if(substr($8,6)+0 >= substr($7,8)+0)reject("mip range")
+    descriptor=1
 }
 /^ARIEL CB0 / {
-    if($0 !~ /^ARIEL CB0 linear=1 dcc=0 /)reject("color surface")
+    if(pos!=6 || $0 !~ /^ARIEL CB0 linear=1 dcc=0 /)reject("color surface")
     cb=1
 }
 /^ARIEL submit / {
-    if($0 !~ /^ARIEL submit ip=0 bos=[1-9][0-9]* result=0$/)reject("graphics submission")
-    if(active || draw)submit=1
+    if(!descriptor || !cb || $0 !~ /^ARIEL submit ip=0 bos=[1-9][0-9]* result=0$/)reject("graphics submission")
+    step(6)
 }
-/^FENCE / {
-    if(!image || $3 !~ /^result=0x911[ac]$/)reject("fence")
-    if($2=="sample"){
-        if(!active || fence)reject("sample")
-        fence=1
-    }else{
-        if(ready || (stage=="texture" ? $2!="upload" : ($2!="producer" || !draw || !cb || !submit)))reject("source")
-        ready=1
-    }
-}
-/^BEGIN tile=/ {
-    if(!image || !ready || active || tile>=n*n/4096 ||
-       $0!="BEGIN tile=" tile " x=" (tile*64%n) " y=" (int(tile*64/n)*64))reject("tile order")
-    active=1
-    submit=fence=mapped=0
-}
+/^BEGIN glReadPixels$/ { step(8) }
 /^ARIEL map / {
-    if(!active || !fence || $0 !~ /^ARIEL map linear=1 staging=0 stride=256 .* box=64x64$/)reject("readback")
-    mapped=1
+    if($0!="ARIEL map linear=1 staging=0 stride=256 format=PIPE_FORMAT_R8G8B8A8_UNORM box=64x64")reject("readback")
+    step(9)
 }
-/^PASS tile=/ {
-    if(!active || !mapped || !submit || !cb || $0!="PASS tile=" tile " pixels=4096")reject("tile evidence")
-    tile++
-    active=0
+/^STATS / {
+    if($0!="STATS pixels=4096 mismatch=0 zero=0 sentinel=0 opaque=4096 alpha_only=0")reject("pixels")
+    step(10)
 }
-/^PASS image / {
-    if(!image || active || tile!=n*n/4096 || $0!="PASS image " stage " size=" n " pixels=" (n*n))reject("image completion")
-    image=0
-    images++
-}
-$0=="PASS " stage " complete" { if(images!=count || done++)reject("summary") }
-END { if(bad || !done || image || active || images!=count)exit 65 }
+/^PASS image / { if($0!="PASS image texture size=64 pixels=4096")reject("image completion"); step(11) }
+/^PASS texture complete$/ { step(12) }
+END { if(bad || pos!=13)exit 65 }

@@ -1,0 +1,20 @@
+--- a/src/amd/common/ac_descriptors.c
++++ b/src/amd/common/ac_descriptors.c
+@@ -437,5 +437,16 @@
+    const struct radeon_surf *surf = state->surf;
+    const struct util_format_description *fmt_desc = util_format_description(state->format);
+-   const uint32_t img_format = ac_get_gfx10_img_format(info->gfx_level, state);
++   /* ARIEL lab: isolate the image FORMAT field. Other Xclipse parts use
++    * GFX11 texture formats (JimVulkan). Keep the GFX10.3 layout intact. */
++   const bool lab_rgba = info->family_id == 0x93 && info->pci_id == 0x73a0 &&
++                         info->family == CHIP_REMBRANDT && info->gfx_level == GFX10_3 &&
++                         state->format == PIPE_FORMAT_R8G8B8A8_UNORM &&
++                         state->width == 64 && state->height == 64 &&
++                         state->num_samples <= 1 && state->num_storage_samples <= 1;
++   const uint32_t img_format = ac_get_gfx10_img_format(lab_rgba ? GFX11 : info->gfx_level, state);
++   if (lab_rgba)
++      fprintf(stderr, "ARIEL image RGBA8 64x64 format=%u original=%u levels=%u last=%u\n",
++              img_format, ac_get_gfx10_img_format(info->gfx_level, state),
++              (unsigned)state->num_levels, (unsigned)state->last_level);
+    const struct ac_surf_nbc_view *nbc_view = state->gfx10.nbc_view;
+    uint32_t num_samples;

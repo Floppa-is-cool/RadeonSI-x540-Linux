@@ -4,7 +4,7 @@ package org.onelinux.x540lab;
 import java.util.Arrays;
 
 final class LabProtocol {
-    static final String[] STAGES = {"info", "buffers", "texture", "target"};
+    static final String[] STAGES = {"info", "buffers", "texture"};
     static boolean supported(String model) {
         return "SM-X520".equals(model);
     }
@@ -30,6 +30,6 @@ final class LabProtocol {
             if (stage.equals("cleanup") && (s.equals("CLEAN done") || s.equals("CLEAN absent"))) checked=true;
             if (stage.equals("logs") && s.equals("LOGS end")) checked=true;
         }
-        boolean ok(int code) {return code == 0 && checked && (!(stage.equals("texture") || stage.equals("target")) || summary);}
+        boolean ok(int code) {return code == 0 && checked && (!stage.equals("texture") || summary);}
     }
 }

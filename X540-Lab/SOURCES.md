@@ -1,4 +1,4 @@
-Alpha 5 uses the exp1.4, exp1.3 and exp1.2 overlays on the preserved exp1.1 source. Historical pins below describe the inherited components. See ../exp1.4 for current changes.
+Alpha 9 adds exp1.5 patch 0008 and a descriptor control to the exp1.4 series. The GFX11 image format comparison was informed by JimVulkan RadeonSI v2.3.0, src/amd/common/ac_gpu_info.c and ac_descriptors.c. Mesa 26.1.0 supplies the format tables. See ../scale/README.md for scope.
 
 # Version pins, provenance and component licenses
 
