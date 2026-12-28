@@ -1,0 +1,101 @@
+Offline only. No SM-X520 hardware access.
+ARM64 ABI baseline matches
+synthetic MGFX, Rembrandt GFX10.3, CU=4, AddrLib max alignment=65536
+PM4 remap verified, context defaults + test writes 897 dwords, no submission
+rejected synthetic case 1
+rejected synthetic case 2
+rejected synthetic case 3
+rejected synthetic case 4
+rejected synthetic case 5
+rejected synthetic case 6
+rejected synthetic case 7
+rejected synthetic case 8
+rejected synthetic case 9
+rejected synthetic case 10
+rejected synthetic case 11
+rejected synthetic case 12
+rejected synthetic case 13
+rejected synthetic case 14
+rejected synthetic case 15
+rejected synthetic case 16
+rejected synthetic case 17
+ARM64 loaded /opt/x540/bin/device
+ARM64 loaded /opt/x540/bin/render
+ARM64 loaded /opt/x540/lib/libGL.so
+ARM64 loaded /opt/x540/lib/libEGL.so
+ARM64 loaded /opt/x540/lib/libGLESv1_CM.so
+ARM64 loaded /opt/x540/lib/libGLESv2.so
+ARM64 loaded /opt/x540/lib/libgbm.so
+ARM64 loaded /opt/x540/lib/libgallium-26.1.0.so
+ARM64 loaded /opt/x540/lib/dri/radeonsi_dri.so
+ARM64 loaded /opt/x540/lib/gbm/dri_gbm.so
+Expected negative exits verified
+Install, overwrite refusal and removal verified
+ARIEL image RGBA8 64x64 format=42 original=56 levels=1 last=0
+ARIEL image RGBA8 64x64 format=42 original=56 levels=7 last=0
+PASS ARM64 descriptor 64x64 format=42 samples=0 expected_change=1 words=8
+PASS ARM64 descriptor 64x64 format=42 samples=1 expected_change=1 words=8
+PASS ARM64 descriptor 256x256 format=56 samples=1 expected_change=0 words=8
+PASS ARM64 descriptor 64x64 format=56 samples=4 expected_change=0 words=8
+PASS ARM64 descriptor 64x64 format=56 samples=1 expected_change=0 words=8
+PASS ARM64 descriptor 64x64 format=1 samples=1 expected_change=0 words=8
+PASS unchanged device probe, runtime dependency list and libraries except Gallium
+HOST CONTROL ONLY: software correctly rejected by native predicate
+PASS texture complete
+STATS pixels=4096 mismatch=0 zero=0 sentinel=0 opaque=4096 alpha_only=0
+PASS stop texture INJECT_FIRST
+PASS stop texture INJECT_LAST
+PASS stop texture INJECT_ZERO
+PASS stop texture INJECT_TIMEOUT
+ld.so (Ubuntu GLIBC 2.39-0ubuntu8.8) stable release version 2.39.
+PASS ARM64 loader sample
+PASS ARM64 loader mount-private
+PASS ARM64 loader x540/bin/device
+PASS ARM64 loader x540/lib/dri/radeonsi_dri.so
+Probe highest glibc requirement GLIBC_2.34
+PASS ARM64 mawk accepts texture evidence and rejects missing format
+PASS ARM64 /dev/null refused before drawing
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): false
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Signer #1 certificate SHA-256 digest: 7f3b25d50925a69d1806f2c7612ca3bf253a15ee03149c8c4f90e470d99f9049
+PASS stage order, persisted stops, root input validation, evidence and exit gates
+PASS APK dex, assembly, pinned ARM64 archive digests
+PASS root, model, enforcing and missing-device guards
+PASS damaged stdin refused before extraction
+PASS namespace failure before chroot, saved mount log, no GPU access
+PASS verified extraction, namespace preconditions, three simulated stages and log recovery
+PASS busy cleanup refusal, reboot gate and scoped deletion
+PASS JVM controller, full binary pipe, failure lockout, no retries, recovery, export and cleanup
+PASS stopped without retry info exit 42
+PASS stopped without retry buffers exit 42
+PASS stopped without retry texture exit 42
+PASS stopped without retry texture hang 124
+PASS stopped without retry info falsepass 65
+PASS stopped without retry buffers falsepass 65
+PASS stopped without retry texture falsepass 65
+PASS individual stages, ordering and repeat suppression
+PASS interrupted stage blocked
+PASS permissive SELinux refused before opening device
+PASS rejected altered evidence ARIEL image
+PASS rejected altered evidence format=42
+PASS rejected altered evidence last=0
+PASS rejected altered evidence ARIEL CB0 linear=1
+PASS rejected altered evidence mismatch=0
+PASS rejected altered evidence opaque=4096
+PASS rejected altered evidence PASS image
+PASS rejected altered evidence staging=0
+PASS rejected altered evidence stride=256
+PASS rejected altered evidence bos=6 result=0
+PASS rejected altered evidence FENCE sample result=0x911c
+PASS rejected altered evidence BEGIN tile
+PASS rejected altered evidence GL_RENDERER=Samsung
+PASS rejected altered evidence PASS texture complete
+PASS rejected altered evidence BEGIN glReadPixels
+PASS rejected altered evidence FENCE upload result=0x911a
+PASS APK and standalone exp1.5 driver match across 165 entries
+PASS device probe excludes host control and fault injection
+PASS source patch replay matches exported source
