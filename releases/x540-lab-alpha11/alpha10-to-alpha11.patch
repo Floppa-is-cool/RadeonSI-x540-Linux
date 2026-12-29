@@ -1,0 +1,1457 @@
+diff --git a/FINDINGS.md b/FINDINGS.md
+index e9f7f25..9811256 100644
+--- a/FINDINGS.md
++++ b/FINDINGS.md
+@@ -1,6 +1,8 @@
+-# Xclipse 540 on Linux • SM-X520 hardware findings through Alpha 9
++# Xclipse 540 on Linux • SM-X520 hardware findings through Alpha 10
+ 
+-**Native RadeonSI sampled a 64×64 RGBA8 texture correctly on the Galaxy Tab S10 FE.** The owner reported a successful graphics submission, a completed sample fence and 4,096 exact pixels using Alpha 9 on December 28, 2026. This is the first passing texture fetch in this series. It builds on earlier offscreen rendering and static Xvfb copy results.
++**The SM-X520 owner confirmed native RadeonSI sampled all 65,536 texels of a 256×256 RGBA8 upload correctly.** The December 28, 2026 Alpha 10 log follows the first successful 64×64 fetch in Alpha 9.
++
++[Alpha 10 source](https://github.com/Floppa-is-cool/RadeonSI-x540-Linux/tree/5a80da37da9de8e84c3b5fdf73e8616c27f2dafe) · [Alpha 10 archives](releases/x540-lab-alpha10/) · [Larger upload patch](exp1.6/0009-256-image.patch)
+ 
+ [Alpha 9 source and probe](https://github.com/Floppa-is-cool/RadeonSI-x540-Linux/tree/14f57b82ab3f29f11248ba98877718ce254f29fd) · [Driver patch](exp1.5/0008-image-format.patch) · [APK, standalone driver and hashes](releases/x540-lab-alpha9/) · [Origins and licenses](X540-Lab/SOURCES.md)
+ 
+@@ -31,6 +33,13 @@ The hardware evidence comes from owner-supplied SM-X520 results. The build host
+ | [7](releases/x540-lab-alpha7/) | Eight serial worker updates and draws passed all 32,768 pixels with per-frame fences and direct readback. Queue depth and sustained loads remain untested. |
+ | [8](releases/x540-lab-alpha8/) | Native sampler compiled and linked. The first 64×64 sample returned (0,0,0,0) at (0,0) instead of (0,0,0,255). Exit 1. The remaining 4,095 pixels were unreported. Neither 256×256 case ran. |
+ | [9](releases/x540-lab-alpha9/) | The isolated format change passed the 64×64 case with all bytes correct. Device info, buffers and texture each exited zero with evidence accepted. |
++| [10](scale/) | Format 42 confirmed at 256×256. All 16 sampled regions passed the GPU fence and exact pixel test. The destination remained 64×64. |
++
++## Alpha 10 device evidence
++
++The owner-reported info, buffers and texture stages each returned zero with accepted evidence. COPY_DATA again returned 0xa53719ce with intact guards. The native RadeonSI/ACO renderer reported Mesa 26.1.0, OpenGL 4.6 Core. The GLSL 330 sampler linked and the upload fence returned 0x911a. The driver logged 256×256 RGBA8, original format 56, selected format 42, levels 1 and last 0.
++
++Each of the sixteen row-major regions had a successful IP 0 submission, a sample fence result of 0x911c and a direct linear RGBA8 map at stride 256 with no staging. The first draw used seven BOs and the other fifteen used six each. All 4,096 pixels in each region matched, including alpha. No region reported zero pixels, retained sentinels or alpha-only errors. This verifies the sampled upload at LOD 0 with one target reused serially. A 256×256 render target, arbitrary sizes, filtering and mip chains remain separate questions.
+ 
+ ## What changed between Alpha 8 and Alpha 9
+ 
+@@ -51,7 +60,7 @@ The evidence supports format 42 for this workload. It does not establish a unive
+ 
+ ## Next experiments and OneLinux-FE
+ 
+-1. Test a larger upload through the same small destination. Separately test render-to-texture, blending, depth/stencil, repeated frames and bounded sustained operation. Preserve exp1.4 and exp1.5 as reference builds.
++1. Test [Alpha 11 depth and X11 replay](scene/) separately. Keep render-to-texture, blending, stencil and sustained workloads independent. Preserve exp1.4 and exp1.5 as reference builds.
+ 2. Keep the [compute-clear investigation](exp1.4/) separate. Test packed invocation IDs and image descriptor behavior independently. The successful fragment sampler cannot resolve either compute question.
+ 3. Diagnose local X socket availability and authorization before DRI3/GLX. Compare guest XWD, X4FB and Android output on a static pattern with the [OneLinux-FE frame audit](https://github.com/Floppa-is-cool/OneLinux-FE/blob/baf3c2e10f2a80093b9d0c04f2e875f021161669/native18/gpu/GRID.md). Determine the first divergent layer before attributing black regions or cursor-only output to the GPU. Check Gala logs independently.
+ 4. Test real applications and presentation before changing desktop selection. Keep the native backend opt-in, preserve existing recovery and fallbacks, and measure performance and temperature only after correctness. No production app change or performance claim follows from these results.
+diff --git a/README.md b/README.md
+index 7c35b76..e669ace 100644
+--- a/README.md
++++ b/README.md
+@@ -1,7 +1,7 @@
+ # RadeonSI-x540-Linux
+ 
+-[Hardware findings through Alpha 9](FINDINGS.md) · [Download X540 Lab Alpha 10](releases/x540-lab-alpha10/X540-Lab-alpha10.apk) · [Driver, checksums and patch](releases/x540-lab-alpha10/) · [Tablet guide](X540-Lab/README.md)
++[Download X540 Lab Alpha 11](https://raw.githubusercontent.com/Floppa-is-cool/RadeonSI-x540-Linux/x540-lab-alpha11/releases/x540-lab-alpha11/X540-Lab-alpha11.apk) · [Checksums and patch](releases/x540-lab-alpha11/) · [Tablet guide](X540-Lab/) · [Hardware findings through Alpha 10](FINDINGS.md)
+ 
+-The SM-X520 owner verified native RadeonSI sampling on Alpha 9. All 4,096 pixels matched with RGBA8 image format 42. Alpha 10 tests one 256×256 upload, with 16 checks using the existing small readback surface. Tablet results are pending. The separate 3D and X11 prototype has run only on the host.
++The SM-X520 owner verified all 65,536 sampled pixels of a 256×256 RGBA8 upload on Alpha 10. Alpha 11 keeps the exact same exp1.6 driver and adds a four-angle depth test, a separately gated Linux X11 replay and an Android preview of the saved X4FB frames. Alpha 11 awaits tablet validation.
+ 
+-[Alpha 10 test report](scale/) · [3D and Linux X11 prototype](scene/) · [Alpha 9 reference](releases/x540-lab-alpha9/) · [Alpha 6 bridge](bridge/) · [Alpha 5 driver](releases/x540-lab-alpha5/) · [Compute-clear investigation](exp1.4/) · [Credits](X540-Lab/SOURCES.md)
++[3D and Linux X11 test report](scene/) · [ARM64 driver](releases/x540-lab-alpha10/) · [Static bridge](bridge/) · [Compute-clear investigation](exp1.4/) · [Credits and licenses](X540-Lab/SOURCES.md)
+diff --git a/X540-Lab/AndroidManifest.xml b/X540-Lab/AndroidManifest.xml
+index 5fcf3c8..25abf0d 100644
+--- a/X540-Lab/AndroidManifest.xml
++++ b/X540-Lab/AndroidManifest.xml
+@@ -1,8 +1,8 @@
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+-    package="org.onelinux.x540lab" android:versionCode="10" android:versionName="1.0-alpha10">
++    package="org.onelinux.x540lab" android:versionCode="11" android:versionName="1.0-alpha11">
+     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
+     <application android:allowBackup="false" android:debuggable="false" android:usesCleartextTraffic="false"
+-        android:icon="@drawable/chip" android:label="X540 Lab α10" android:theme="@style/Lab">
++        android:icon="@drawable/chip" android:label="X540 Lab α11" android:theme="@style/Lab">
+         <activity android:name="org.onelinux.x540lab.MainActivity" android:exported="true" android:launchMode="singleTop"
+             android:windowSoftInputMode="adjustResize">
+             <intent-filter>
+diff --git a/X540-Lab/README.md b/X540-Lab/README.md
+index 7053825..c65a97f 100644
+--- a/X540-Lab/README.md
++++ b/X540-Lab/README.md
+@@ -1,27 +1,32 @@
+-# X540 Lab Alpha 10
++# X540 Lab Alpha 11
+ 
+-This standalone test is restricted to **Galaxy Tab S10 FE SM-X520, X520XXUBDZJA, renderD128**. It uses temporary root and SELinux enforcing. The app installs alongside Alpha 9 as org.onelinux.x540lab.alpha10. The private chroot contains Ubuntu Base 24.04.5 ARM64 and the experimental exp1.6 driver. No X server or visible image is expected.
++This standalone test is restricted to **Galaxy Tab S10 FE SM-X520, X520XXUBDZJA, renderD128**. It uses temporary root and SELinux enforcing. The app installs alongside Alpha 10 as org.onelinux.x540lab.alpha11. The private chroot contains Ubuntu Base 24.04.5 ARM64 and the experimental exp1.6 driver. The final stage starts a private Xvfb server. No external X server is needed.
+ 
+ ## Tablet steps
+ 
+-1. Save work and close OneLinux-FE. If a previous GPU test hung, stop. After the successful Alpha 9 run, export its log and use **Remove test environment** in Alpha 9 while idle. Do not retry Alpha 9. Keep at least 500 MiB free.
+-2. Check the [APK checksum](../releases/x540-lab-alpha10/SHA256SUMS), install [X540 Lab α10](../releases/x540-lab-alpha10/X540-Lab-alpha10.apk) and open it. Keep the app in the foreground. Grant temporary root only for the operations requested. A GPU fault may freeze or reboot Android.
++1. Save work and close OneLinux-FE. If a previous GPU test hung, stop. After the successful Alpha 10 run, export its log and use **Remove test environment** in Alpha 10 while idle. Do not retry Alpha 10. Keep at least 500 MiB free.
++2. Check the [APK checksum](../releases/x540-lab-alpha11/SHA256SUMS), install [X540 Lab α11](../releases/x540-lab-alpha11/X540-Lab-alpha11.apk) and open it. Keep the app in the foreground. Grant temporary root only for the operations requested. A GPU fault may freeze or reboot Android.
+ 3. Tap **Run device info**. Confirm SELinux Enforcing, SGPU renderD128 and zero eligibility failures.
+ 4. Only on success, tap **Test buffers**. Require the guarded COPY_DATA readback 0xa53719ce.
+-5. Only on success, tap **Test large texture** once. One tap tests all 16 regions of a 256×256 upload. Expect 65,536 matching pixels in total. Tap **Export log** and review the file for private information before sharing. Include the ARIEL image, submission, fence, map, STATS, first FAIL or STOP, exit and evidence lines if present.
++5. Only after buffers pass, tap **Test 3D cube**. This is the first physical depth test in the series. A GPU fault may freeze or reboot the device. Wait for four frame checks and the cube completion marker.
++6. Only after the cube succeeds, tap **Test Linux X11**. This replays the saved poses without submitting any more GPU draws. Look for red and cyan faces against blue in the four-angle replay. The motion loops locally from saved frames.
++7. Tap **Export log** and review it for private information before sharing. Include the first failure if any. Report whether the replay appeared and looked correct. The log cannot verify the Android display itself.
+ 
+ Each step runs once in this new boot-bound session. Require END exit=0, CHECKED and Root exit=0 evidence=true before continuing. On any failure, corruption or freeze, **stop and do not retry**. A timeout does not guarantee a kernel call ended. Export available logs without root. If responsive and idle, **Recover logs** uses temporary root without running the probe. After saving logs, use **Remove test environment** only in the owning app while idle. Leave kernel, SELinux, permissions, Android vendor files and the desktop installation unchanged.
+ 
+ ## Rebuild
+ 
+-Use the full x540-lab-alpha10 branch or apply either the patch or source overlay to Alpha 9 commit 14f57b82ab3f29f11248ba98877718ce254f29fd. The branch includes the pinned pristine Mesa source and all previous patches. Use a short path without spaces, as an unprivileged user on Debian 13 amd64. Use Bash, GCC, glibc development headers, host Mesa GL/EGL with software control, coreutils, binutils, curl, dpkg-deb, Python 3 and pip, patch, GNU tar, xz, unzip, zip, OpenSSL, JDK 21, Android SDK platform 35 and build-tools 35.0.0. Set ANDROID_HOME and see SDK.sha256.
++Use the full x540-lab-alpha11 branch or apply either the patch or source overlay to Alpha 10 commit 5a80da37da9de8e84c3b5fdf73e8616c27f2dafe. The branch includes the pinned pristine Mesa source and all previous patches. Use a short path without spaces, as an unprivileged user on Debian 13 amd64. Use Bash, GCC, glibc development headers, host Mesa GL/EGL with software control, coreutils, binutils, curl, dpkg-deb, Python 3 and pip, patch, GNU tar, xz, unzip, zip, OpenSSL, JDK 21, Android SDK platform 35 and build-tools 35.0.0. Set ANDROID_HOME and see SDK.sha256.
++
++The build host also needs Xlib, xkbcomp and permission to bind a local Unix socket. The X11 control uses a private cookie with TCP disabled. Run from the repository root.
+ 
+     B=$(mktemp -d)
+-    bash exp1.6/prepare "$B"
+-    mkdir "$B/out"
+-    (cd "$B/out" && bash ../kit/build-noble ../kit)
+-    bash scale/build "$B/out"
++    T=$(mktemp -d)
++    bash repeat/toolchain "$B"
++    bash scene/compile "$B" "$T"
++    bash scene/window-check "$B" "$T"
++    bash scene/package "$B" "$T"
+ 
+-Use a fresh output directory. Previously verified debs/ and py/ caches can be copied into out/ before build-noble. See exp1.1/noble-kit/{packages.lock,noble.lock,requirements.txt}. To reuse a completed exp1.6 build, run just the final command. The standalone driver archive is in $B/out/x540-arm64.tar.xz. The app includes that driver and the verified Alpha 6 namespace helper. Use the APK for testing. The historical ADB kit has different probes.
++An existing Noble cross directory can replace B and the toolchain step. Use a fresh T. Inputs are hash checked from the archived Alpha 6 and 10 releases. The standalone driver is [exp1.6](../releases/x540-lab-alpha10/x540-exp1.6-arm64.tar.xz). The Alpha 10 source commit retains the full driver rebuild steps. This package reuses that binary. No manual driver install is needed.
+ 
+-The APK is X540-Lab/build/X540-Lab-alpha10.apk. The ignored build directory holds private signing material. To sign locally with your own lab alias, supply LAB_KEYSTORE and LAB_PASSWORD. Never distribute private keys. Build timestamps, local tool versions and signatures can change archive hashes. See [component notices](SOURCES.md) and [evidence](../scale/README.md).
++The APK is X540-Lab/build/X540-Lab-alpha11.apk. The ignored build directory holds private signing material. To sign locally with your own lab alias, supply LAB_KEYSTORE and LAB_PASSWORD. Never distribute private keys. Build timestamps, local tool versions and signatures can change archive hashes. See [component notices](SOURCES.md) and [evidence](../scene/README.md).
+diff --git a/X540-Lab/SOURCES.md b/X540-Lab/SOURCES.md
+index 62ebaf2..16bbbe2 100644
+--- a/X540-Lab/SOURCES.md
++++ b/X540-Lab/SOURCES.md
+@@ -1,3 +1,5 @@
++Alpha 11 uses the [Alpha 10 exp1.6 driver](../releases/x540-lab-alpha10/) unchanged, the Alpha 6 Ubuntu Base, namespace helper, Xvfb, xkbcomp, X keyboard data, session script and OneLinux-FE frames converter. The pinned X server packages are in [ubuntu.lock](../bridge/ubuntu.lock). The APK carries their notices in bridge/notices. The converter, header, original license and notice are preserved in [native18](../bridge/native18/). New scene code and adaptations of the Alpha 6 bridge are under [MIT](LICENSE). The host-only negative controls stay outside the APK.
++
+ Alpha 10 extends the same image format selection to a 256×256 view in exp1.6 patch 0009. The offline 3D and X11 prototype uses the existing bridge session script. Its host-only program is excluded from the APK.
+ 
+ Alpha 9 adds exp1.5 patch 0008 and a descriptor control to the exp1.4 series. The GFX11 image format comparison was informed by JimVulkan RadeonSI v2.3.0, src/amd/common/ac_gpu_info.c and ac_descriptors.c. Mesa 26.1.0 supplies the format tables. See ../scale/README.md for scope.
+diff --git a/X540-Lab/build-apk b/X540-Lab/build-apk
+index 4658637..05828e5 100755
+--- a/X540-Lab/build-apk
++++ b/X540-Lab/build-apk
+@@ -14,7 +14,7 @@ work=$(mktemp -d build/compile.XXXXXXXX)
+ mkdir -p "$work"/{classes,gen,dex}
+ python3 inputs.py "${1:-inputs/ubuntu-base-24.04.5-base-arm64.tar.gz}" "${2:-inputs/X540-validation-alpha.zip}"
+ "$tools/aapt2" compile --dir res -o "$work/res.zip"
+-"$tools/aapt2" link --rename-manifest-package org.onelinux.x540lab.alpha10 -I "$platform" --manifest AndroidManifest.xml --java "$work/gen" -A build/assets -0 tar -o "$work/app.apk" "$work/res.zip"
++"$tools/aapt2" link --rename-manifest-package org.onelinux.x540lab.alpha11 -I "$platform" --manifest AndroidManifest.xml --java "$work/gen" -A build/assets -0 tar -o "$work/app.apk" "$work/res.zip"
+ java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform:$tools/core-lambda-stubs.jar" -d "$work/classes" java/*.java "$work"/gen/org/onelinux/x540lab/R.java
+ "$tools/d8" --release --min-api 29 --lib "$platform" --output "$work/dex" "$work"/classes/org/onelinux/x540lab/*.class
+ zip -qj "$work/app.apk" "$work/dex/classes.dex"
+@@ -26,7 +26,7 @@ if [ ! -f "$keystore" ];then
+  keytool -genkeypair -keystore "$keystore" -storepass:env LAB_PASSWORD -alias lab -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=X540 Lab private alpha'
+ fi
+ if [ -z "${LAB_PASSWORD:-}" ];then export LAB_PASSWORD=$(cat build/local.password);fi
+-apk=build/X540-Lab-alpha10.apk
++apk=build/X540-Lab-alpha11.apk
+ "$tools/apksigner" sign --ks "$keystore" --ks-pass env:LAB_PASSWORD --v4-signing-enabled false --out "$apk" "$work/aligned.apk"
+ "$tools/apksigner" verify --verbose --print-certs "$apk"
+ "$tools/zipalign" -c -p 4 "$apk"
+diff --git a/X540-Lab/java/LabProtocol.java b/X540-Lab/java/LabProtocol.java
+index e229ec6..8647148 100644
+--- a/X540-Lab/java/LabProtocol.java
++++ b/X540-Lab/java/LabProtocol.java
+@@ -4,7 +4,7 @@ package org.onelinux.x540lab;
+ import java.util.Arrays;
+ 
+ final class LabProtocol {
+-    static final String[] STAGES = {"info", "buffers", "texture"};
++    static final String[] STAGES = {"info", "buffers", "cube", "window"};
+     static boolean supported(String model) {
+         return "SM-X520".equals(model);
+     }
+@@ -21,15 +21,24 @@ final class LabProtocol {
+     static final class Result {
+         final String stage;
+         boolean end, checked;
+-        boolean summary;
++        boolean summary, invalid;
++        final StringBuilder frames=new StringBuilder();
+         Result(String s) {stage=s;}
+         void line(String s) {
++            if(stage.equals("window") && s.startsWith("FRAME ")){
++                int i=frames.length()/4096;
++                if(i>=4 || s.length()!=4104 || !s.startsWith("FRAME "+i+" ") ||
++                        !s.substring(8).matches("[BRC]+"))invalid=true;
++                else frames.append(s.substring(8));
++            }
+             if(s.equals("PASS "+stage+" complete"))summary=true;
+             if (s.equals("END "+stage+" exit=0")) end=true;
+             if (s.equals("CHECKED "+stage) && end) checked=true;
+             if (stage.equals("cleanup") && (s.equals("CLEAN done") || s.equals("CLEAN absent"))) checked=true;
+             if (stage.equals("logs") && s.equals("LOGS end")) checked=true;
+         }
+-        boolean ok(int code) {return code == 0 && checked && (!stage.equals("texture") || summary);}
++        boolean ok(int code) {return code==0 && checked && !invalid &&
++                (!stage.equals("cube") || summary) &&
++                (!stage.equals("window") || (summary && frames.length()==16384));}
+     }
+ }
+diff --git a/X540-Lab/java/MainActivity.java b/X540-Lab/java/MainActivity.java
+index dfd2438..0ff6ff4 100644
+--- a/X540-Lab/java/MainActivity.java
++++ b/X540-Lab/java/MainActivity.java
+@@ -15,13 +15,44 @@ public final class MainActivity extends Activity {
+         MUTED=0xffadc0d3,FAINT=0xff849bb2,MINT=0xff64e2cb,DARK=0xff0e3639,GOLD=0xffffc786,
+         RED=0xffff9a96,FAIL=0xff44272e,BLUE=0xff93bff7;
+     private static final int MATCH=-1, WRAP=-2;
+-    private static final String[] TITLES={"Device info","Buffers & sync","Large texture"};
++    private static final String[] TITLES={"Device info","Buffers & sync","3D cube","Linux X11"};
+     private static final String[] DETAILS={"SGPU identity, memory and firmware","GTT USWC, PRIME and GPU copy",
+-        "16 regions, one 256×256 texture"};
+-    private final TextView[] badges=new TextView[3],indices=new TextView[3];
++        "Four angles with 24-bit depth","Replay and compare X11 with X4FB"};
++    private final TextView[] badges=new TextView[4],indices=new TextView[4];
+     private Session s;
+     private TextView status,count,console,device,logState;
+     private Button run,logs,save,clean;
++    private LinearLayout replay;
++    private ImageView image;
++    private android.graphics.drawable.AnimationDrawable animation;
++    private void updateReplay(){
++        String frames=s.preview();
++        if(frames.length()!=16384 || s.passed()!=4){
++            if(animation!=null)animation.stop();
++            animation=null;
++            image.setImageDrawable(null);
++            replay.setVisibility(View.GONE);
++            return;
++        }
++        if(animation==null){
++            animation=new android.graphics.drawable.AnimationDrawable();
++            int[] colors=new int[4096];
++            for(int i:new int[]{0,1,2,3,2,1}){
++                for(int j=0;j<4096;j++){
++                    char ch=frames.charAt(i*4096+j);
++                    colors[j]=ch=='R'?Color.RED:ch=='C'?Color.CYAN:Color.BLUE;
++                }
++                Bitmap bitmap=Bitmap.createBitmap(colors,64,64,Bitmap.Config.ARGB_8888);
++                android.graphics.drawable.BitmapDrawable frame=
++                    new android.graphics.drawable.BitmapDrawable(getResources(),bitmap);
++                frame.setFilterBitmap(false);
++                animation.addFrame(frame,500);
++            }
++            image.setImageDrawable(animation);
++        }
++        replay.setVisibility(View.VISIBLE);
++        if(!animation.isRunning())animation.start();
++    }
+     private ScrollView scroll;
+     private Runnable listener;
+     private final int node=128;
+@@ -86,7 +117,7 @@ public final class MainActivity extends Activity {
+         add(head,chip,dp(46),dp(46),0,0);
+         LinearLayout name=box(1);name.setPadding(dp(13),0,0,0);
+         put(name,text("X540 Lab",25,INK,true),0);put(name,text("RadeonSI  /  exp1.6",13,MUTED,false),0);
+-        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  10",GOLD,0xff392f26),WRAP,WRAP,0,0);
++        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  11",GOLD,0xff392f26),WRAP,WRAP,0,0);
+         put(main,head,0);
+         LinearLayout hw=box(0);
+         device=text("",14,INK,true);add(hw,device,0,WRAP,0,1);
+@@ -100,7 +131,7 @@ public final class MainActivity extends Activity {
+         }else{put(columns,left,0);put(columns,right,14);}
+         LinearLayout title=box(0);add(title,text("Hardware checks",19,INK,true),0,WRAP,0,1);
+         count=text("",13,MINT,true);add(title,count,WRAP,WRAP,0,0);put(left,title,0);
+-        for(int i=0;i<3;i++){
++        for(int i=0;i<4;i++){
+             View divider=new View(this);divider.setBackgroundColor(LINE);add(left,divider,MATCH,dp(1),13,0);
+             LinearLayout row=box(0);
+             indices[i]=tag("0"+(i+1),FAINT,LINE);pad(indices[i],0,0);
+@@ -114,6 +145,14 @@ public final class MainActivity extends Activity {
+         put(left,status,17);
+         run=button("",v->confirm());run.setTextSize(16);run.setTypeface(Typeface.DEFAULT_BOLD);
+         run.setMinHeight(dp(54));put(left,run,14);
++        replay=box(1);
++        put(replay,text("X4FB replay  •  4 saved angles",14,MINT,true),0);
++        image=new ImageView(this);
++        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
++        image.setContentDescription("Red and cyan cube on blue, replayed from the Linux framebuffer");
++        add(replay,image,MATCH,dp(190),8,0);
++        put(left,replay,12);
++        replay.setVisibility(View.GONE);
+         LinearLayout header=box(0);add(header,text("Session log",19,INK,true),0,WRAP,0,1);
+         logState=text("",12,MINT,true);add(header,logState,WRAP,WRAP,0,0);put(right,header,0);
+         scroll=new ScrollView(this);scroll.setBackground(shape(BG,13));scroll.setNestedScrollingEnabled(true);
+@@ -134,15 +173,16 @@ public final class MainActivity extends Activity {
+         setContentView(page);listener=this::render;
+     }
+     @Override protected void onStart(){super.onStart();s.listener=listener;render();}
+-    @Override protected void onStop(){if(s.listener==listener)s.listener=null;timer.removeCallbacks(tick);super.onStop();}
++    @Override protected void onStop(){if(animation!=null)animation.stop();if(s.listener==listener)s.listener=null;timer.removeCallbacks(tick);super.onStop();}
+     @Override protected void onSaveInstanceState(Bundle out){
+         super.onSaveInstanceState(out);out.putLong("started",started);
+     }
+     private void render(){
++        updateReplay();
+         int n=s.passed();boolean stopped=s.blocked()&&!s.busy;
+         device.setText(Build.MODEL+"  •  Android "+Build.VERSION.RELEASE+"\nrenderD"+node+"    /    X520XXUBDZJA only");
+-        count.setText(n+" / 3 passed");
+-        for(int i=0;i<3;i++){
++        count.setText(n+" / 4 passed");
++        for(int i=0;i<4;i++){
+             boolean active=i==n && supported;
+             boolean working=s.busy&&LabProtocol.STAGES[i].equals(s.action);
+             int color=i<n?MINT:working?GOLD:active&&s.blocked()?RED:active?BLUE:FAINT;
+@@ -153,9 +193,9 @@ public final class MainActivity extends Activity {
+         status.setTextColor(stopped?RED:s.busy?GOLD:MUTED);
+         status.setText(!supported?"Requires the ARM64 Galaxy Tab S10 FE SM-X520.":
+             s.busy?"Running "+s.action+"… Keep the app open.":s.status());
+-        boolean ready=supported&&!s.busy&&!stopped&&n<3;
++        boolean ready=supported&&!s.busy&&!stopped&&n<4;
+         run.setText(!supported?"Unsupported device":s.busy?"Working…":stopped?"Session stopped":
+-                n==3?"Checks complete":new String[]{"Run device info","Test buffers","Test large texture"}[n]);
++                n==4?"Checks complete":new String[]{"Run device info","Test buffers","Test 3D cube","Test Linux X11"}[n]);
+         run.setTextColor(ready?BG:MUTED);run.setBackground(shape(ready?MINT:LINE,14));
+         enable(run,ready);
+         enable(save,s.hasLog());enable(logs,s.exists()&&!s.busy);enable(clean,s.exists()&&!s.busy);
+@@ -170,12 +210,13 @@ public final class MainActivity extends Activity {
+         }
+     }
+     private void confirm(){
+-        int i=s.passed(); if(i>=3 || s.busy || s.blocked() || !supported)return;
++        int i=s.passed(); if(i>=4 || s.busy || s.blocked() || !supported)return;
+         if(i==0 && getFilesDir().getUsableSpace()<500L*1024*1024){note("Free at least 500 MiB before starting.");return;}
+         String[] messages={
+             "Allow temporary root to unpack a private Ubuntu environment under /data/local/tmp and query renderD"+node+". This stage does not draw. Save work before starting.",
+             "First GPU submission. Copy four bytes on the graphics ring and check the fence and memory. Android may freeze or reboot. Save work and review the info log first.",
+-            "Sample a 256×256 texture in 16 steps. Each step waits for the GPU and checks 4,096 pixels before continuing. A GPU fault may freeze or reboot Android. Continue only after a clean buffer test."};
++            "Draw four cube angles with a depth buffer. This is the first hardware depth test and may freeze or reboot Android. Continue only after a clean buffer test.",
++            "Replay the verified frames in a private Linux X window. Check the X11 and X4FB pixels. The preview uses saved frames and makes no new GPU submissions."};
+         new AlertDialog.Builder(this).setTitle(TITLES[i]).setMessage(messages[i]+"\n\nOnly this check will run.")
+             .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->start(LabProtocol.STAGES[i])).show();
+     }
+diff --git a/X540-Lab/java/Session.java b/X540-Lab/java/Session.java
+index af4da63..6251ed7 100644
+--- a/X540-Lab/java/Session.java
++++ b/X540-Lab/java/Session.java
+@@ -46,6 +46,7 @@ final class Session {
+     String id(){return prefs.getString("id","");}
+     boolean exists(){return !id().isEmpty();}
+     int node(){return prefs.getInt("node",128);}
++    String preview(){return prefs.getString("preview","");}
+     int passed(){return prefs.getInt("passed",0);}
+     boolean blocked(){return prefs.getBoolean("stop",false);}
+     boolean hasLog(){return log.length()>0;}
+@@ -103,11 +104,11 @@ final class Session {
+             LabProtocol.Result result=new LabProtocol.Result(name);
+             int code=-1;
+             try{
+-                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 10 =====");
++                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 11 =====");
+                 write(Build.MODEL+"  "+Build.DISPLAY+"  renderD"+chosen);
+                 write("Requesting temporary root");
+                 code=run(args+script(),result);
+-                write("Root exit="+code+"   evidence="+result.checked);
++                write("Root exit="+code+"   evidence="+result.ok(code));
+             }catch(Exception e){
+                 code=-1;
+                 try{write("STOP "+e.getClass().getSimpleName()+" "+e.getMessage());}catch(IOException ignored){}
+@@ -117,6 +118,7 @@ final class Session {
+                 boolean ok=result.ok(rc);
+                 SharedPreferences.Editor edit=prefs.edit();
+                 if(!aux && ok){
++                    if(name.equals("window"))edit.putString("preview",result.frames.toString());
+                     edit.putInt("passed",passed()+1).putBoolean("stop",false);
+                 }
+                 if(name.equals("cleanup") && ok)edit.clear();
+@@ -127,7 +129,8 @@ final class Session {
+                 else if(name.equals("logs"))message="Device logs appended. Export the transcript.";
+                 else if(name.equals("info"))message="Device info passed. Review the log before continuing.";
+                 else if(name.equals("buffers"))message="Buffers passed. GPU drawing is still untested.";
+-                else message="All 65,536 texture pixels matched. Export the log.";
++                else if(name.equals("cube"))message="Four depth checks passed. Test X11 with the saved frames.";
++                else message="All four X11 and X4FB frames matched. Export the log.";
+                 if(!edit.putString("status",message).commit()){
+                     prefs.edit().putBoolean("stop",true).putString("status","Cannot save results. Stop testing.").apply();
+                 }
+@@ -143,7 +146,7 @@ final class Session {
+             Future<Void> reader=pipes.submit(()->{
+                 try(BufferedReader in=new BufferedReader(new InputStreamReader(process.getInputStream(),StandardCharsets.UTF_8))){
+                     for(String line;(line=in.readLine())!=null;){
+-                        write(line);
++                        write(line.startsWith("FRAME ")? "X4FB preview received" : line);
+                         result.line(line);
+                     }
+                 }
+diff --git a/X540-Lab/root.sh b/X540-Lab/root.sh
+index 227b3be..dadb981 100644
+--- a/X540-Lab/root.sh
++++ b/X540-Lab/root.sh
+@@ -8,7 +8,7 @@ fail() { echo "STOP $2" >&2; exit "$1"; }
+ [ "$(id -u)" = 0 ] || fail 77 'Temporary root denied'
+ case "$sid" in ''|*[!0-9a-f]*) exit 2;; esac
+ [ "${#sid}" -eq 32 ] || exit 2
+-case "$stage" in info|buffers|texture|logs|cleanup) ;; *) exit 2;; esac
++case "$stage" in info|buffers|cube|window|logs|cleanup) ;; *) exit 2;; esac
+ dir=/data/local/tmp/x540-app-$sid
+ node=/dev/dri/renderD$number
+ r=$dir/root
+diff --git a/X540-Lab/tests/ProtocolTest.java b/X540-Lab/tests/ProtocolTest.java
+index 2892944..b316f1b 100644
+--- a/X540-Lab/tests/ProtocolTest.java
++++ b/X540-Lab/tests/ProtocolTest.java
+@@ -11,21 +11,29 @@ public final class ProtocolTest {
+     public static void main(String[] args)throws Exception{
+         String script=Files.readString(Path.of("build/assets/root.sh"));
+         String sid="0123456789abcdef0123456789abcdef";
+-        String[] commands={"info","buffers","texture","logs","cleanup"};
++        String[] commands={"info","buffers","cube","window","logs","cleanup"};
+         for(String c:commands){
+-            for(int i=0;i<=3;i++)for(boolean stop:new boolean[]{false,true})for(boolean session:new boolean[]{false,true}){
++            for(int i=0;i<=4;i++)for(boolean stop:new boolean[]{false,true})for(boolean session:new boolean[]{false,true}){
+                 boolean allowed=LabProtocol.allowed(c,i,stop,session);
+                 if(c.equals("logs")||c.equals("cleanup")) check(allowed==session);
+-                else check(allowed==(!stop&&i<3&&commands[i].equals(c)&&session==(i>0)));
++                else check(allowed==(!stop&&i<4&&commands[i].equals(c)&&session==(i>0)));
+             }
+             Files.writeString(Path.of("build/test/"+c),LabProtocol.command(script,c,sid,128));
+             if(c.equals("logs")||c.equals("cleanup"))continue;
+             LabProtocol.Result r=new LabProtocol.Result(c);
+             check(!r.ok(0));r.line("CHECKED "+c);check(!r.ok(0));
+             r.line("END "+c+" exit=0");check(!r.ok(0));r.line("CHECKED "+c);
+-            if(c.equals("texture")){check(!r.ok(0));r.line("PASS "+c+" complete");}
++            if(c.equals("cube")||c.equals("window")){check(!r.ok(0));r.line("PASS "+c+" complete");}
++            if(c.equals("window")){
++                check(!r.ok(0));
++                for(int j=0;j<4;j++)r.line("FRAME "+j+" "+"B".repeat(4096));
++                check(r.frames.length()==16384);
++            }
+             check(r.ok(0));check(!r.ok(124));check(!r.ok(1));
+         }
++        LabProtocol.Result malformed=new LabProtocol.Result("window");
++        malformed.line("FRAME 1 "+"B".repeat(4096));
++        check(malformed.invalid);
+         check(LabProtocol.supported("SM-X520")&&!LabProtocol.supported("SM-A566E")&&!LabProtocol.supported("SM-X526"));
+         bad(()->LabProtocol.command(script,"target",sid,128));
+         bad(()->LabProtocol.command(script,"info",sid+";",128));
+diff --git a/X540-Lab/tests/controller.py b/X540-Lab/tests/controller.py
+index 9eb299c..dd10150 100644
+--- a/X540-Lab/tests/controller.py
++++ b/X540-Lab/tests/controller.py
+@@ -62,16 +62,16 @@ public final class Check {
+   run(s,"info");
+   require(s.exists() && s.passed()==1 && !s.blocked());
+   run(s,"buffers");require(s.passed()==2);
+-  run(s,"texture");require(s.blocked() && s.passed()==2);
+-  s.start("target",128);require(!s.busy);
+-  s.start("texture",128);require(!s.busy);
++  run(s,"cube");require(s.blocked() && s.passed()==2);
++  s.start("window",128);require(!s.busy);
++  s.start("cube",128);require(!s.busy);
+   run(s,"logs");require(s.blocked() && s.recent().contains("fixture-device-log"));
+   CountDownLatch export=new CountDownLatch(1);
+   s.save(null,msg->export.countDown());
+   require(export.await(5,TimeUnit.SECONDS));
+   require(Files.readString(Path.of("export.txt")).contains("Root exit=124"));
+   run(s,"cleanup");require(!s.exists() && s.passed()==0 && s.hasLog());
+-  require(Files.readAllLines(Path.of("calls")).equals(java.util.List.of("info","buffers","texture","logs","cleanup")));
++  require(Files.readAllLines(Path.of("calls")).equals(java.util.List.of("info","buffers","cube","logs","cleanup")));
+   System.out.println("PASS JVM controller, full binary pipe, failure lockout, no retries, recovery, export and cleanup");
+   System.exit(0);
+  }
+@@ -95,7 +95,7 @@ if stage=='info':
+  assert len(data)>38000000
+  assert hashlib.sha256(data).hexdigest() in sys.argv[2]
+ else:assert not data
+-if stage=='texture':print('STOP simulated timeout');sys.exit(124)
++if stage=='cube':print('STOP simulated timeout');sys.exit(124)
+ if stage=='logs':print('fixture-device-log');print('LOGS end')
+ elif stage=='cleanup':print('CLEAN done')
+ else:print('END '+stage+' exit=0');print('CHECKED '+stage)
+diff --git a/X540-Lab/tests/fixture b/X540-Lab/tests/fixture
+index 5b976f4..19cb833 100644
+--- a/X540-Lab/tests/fixture
++++ b/X540-Lab/tests/fixture
+@@ -11,31 +11,33 @@ case "$1" in
+  echo 'PASS GFX COPY_DATA fence and guarded readback'
+  echo 'OK amdgpu_device_deinitialize(dev)'
+  echo 'OK amdgpu_cs_ctx_free(ctx)';;
+- texture)
++ cube)
+  cat <<'END'
+ ELIGIBILITY failures=0
+ GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49, simulated)
+-PASS GLSL 330 sampler
+-BEGIN image texture size=256
+-FENCE upload result=0x911a
++DEPTH bits=24
++PASS GLSL 330 cube
+ END
+- i=0
+- while [ "$i" -lt 16 ]; do
+-  echo "BEGIN tile=$i x=$((i%4*64)) y=$((i/4*64))"
+-  if [ "$i" = 0 ]; then
+-   echo 'ARIEL image RGBA8 256x256 format=42 original=56 levels=1 last=0'
+-   echo 'ARIEL CB0 linear=1 dcc=0 info=mock'
+-  fi
++ for i in 0 1 2 3; do
++  echo "BEGIN depth frame=$i"
++  echo 'ARIEL CB0 linear=1 dcc=0 info=mock'
+   echo 'ARIEL submit ip=0 bos=6 result=0'
+-  echo 'FENCE sample result=0x911c'
+-  echo 'BEGIN glReadPixels'
++  echo 'FENCE depth result=0x911c'
++  echo 'BEGIN depth read'
+   echo 'ARIEL map linear=1 staging=0 stride=256 format=PIPE_FORMAT_R8G8B8A8_UNORM box=64x64'
+-  echo 'STATS pixels=4096 mismatch=0 zero=0 sentinel=0 opaque=4096 alpha_only=0'
+-  echo "PASS tile=$i pixels=4096"
+-  i=$((i+1))
++  echo "PASS depth frame=$i pixels=4096"
+  done
+- echo 'PASS image texture size=256 pixels=65536'
+- echo 'PASS texture complete'
+- ;;
++ echo 'PASS cube complete';;
++ window)
++ echo 'Private Xvfb :3 CPU copy'
++ echo 'PASS source frames=4 bytes=65536'
++ for i in 0 1 2 3; do
++  echo "BEGIN window frame=$i"
++  echo "PASS XGetImage frame=$i pixels=3317760"
++  echo "PASS X4FB frame=$i pixels=3317760"
++  printf 'FRAME %s ' "$i"
++  printf '%04096d\n' 0 | tr 0 B
++ done
++ echo 'PASS window complete';;
+  *) exit 2;;
+ esac
+diff --git a/X540-Lab/tests/simulate.py b/X540-Lab/tests/simulate.py
+index 519e540..4e40a94 100644
+--- a/X540-Lab/tests/simulate.py
++++ b/X540-Lab/tests/simulate.py
+@@ -4,7 +4,7 @@ import os,subprocess,tempfile,hashlib,tarfile,io,zipfile,shlex
+ from pathlib import Path
+ assert os.geteuid()!=0,'Run host tests without root'
+ build=Path('build')
+-apk=zipfile.ZipFile(build/'X540-Lab-alpha10.apk')
++apk=zipfile.ZipFile(build/'X540-Lab-alpha11.apk')
+ bundle=apk.read('assets/bundle.tar')
+ shell=apk.read('assets/root.sh').decode()
+ assert shell==(build/'assets/root.sh').read_text() and '@BUNDLE@' not in shell
+@@ -64,16 +64,18 @@ with tempfile.TemporaryDirectory() as work:
+     assert 'CHECKED info' in result and 'END info exit=0' in result
+     assert (tree/'root/usr/bin/unshare').is_file()
+     subprocess.run(['sha256sum','-c','--quiet','SHA256SUMS'],cwd=kit/'x540',check=True)
+-    assert 'Missing prerequisite' in simulate('texture',2)
++    assert 'Missing prerequisite' in simulate('cube',2)
+     assert 'CHECKED buffers' in simulate('buffers',0)
+-    assert 'CHECKED texture' in simulate('texture',0)
++    assert 'Missing prerequisite' in simulate('window',2)
++    assert 'CHECKED cube' in simulate('cube',0)
++    assert 'CHECKED window' in simulate('window',0)
+     output=simulate('logs',0)
+     assert 'results.tsv' in output and 'android.txt' in output and 'LOGS end' in output
+-    print('PASS verified extraction, namespace preconditions, three simulated stages and log recovery')
++    print('PASS verified extraction, namespace preconditions, four simulated stages and log recovery')
+     (tree/'.active').mkdir()
+     assert 'Busy' in simulate('cleanup',75)
+     boot.write_text('new-boot')
+-    assert 'Boot or node changed' in simulate('texture',75)
++    assert 'Boot or node changed' in simulate('cube',75)
+     assert 'CLEAN done' in simulate('cleanup',0)
+     assert not tree.exists() and (w/'outside').read_text()=='preserve'
+     assert 'CLEAN absent' in simulate('cleanup',0)
+diff --git a/scale/README.md b/scale/README.md
+index d6c7fa1..4f969df 100644
+--- a/scale/README.md
++++ b/scale/README.md
+@@ -1,8 +1,8 @@
+ # X540 Lab Alpha 10 • larger texture upload
+ 
+-[Hardware findings through Alpha 9](../FINDINGS.md) · [Tablet guide](../X540-Lab/README.md) · [Files and hashes](../releases/x540-lab-alpha10/) · [Offline 3D and X11 prototype](../scene/)
++[Hardware findings through Alpha 10](../FINDINGS.md) · [Tablet guide](../X540-Lab/README.md) · [Files and hashes](../releases/x540-lab-alpha10/) · [Offline 3D and X11 prototype](../scene/)
+ 
+-**SM-X520 Alpha 10 hardware status is pending.** Alpha 9 verified the 64×64 case using image format 42. The Alpha 10 diagnostic uses the same GLSL 330 texelFetch and RGBA8 pattern with a larger source. It does not repeat the Alpha 9 small upload or launch an X server. No desktop selection, system installation or Android vendor change is included.
++**SM-X520 Alpha 10 passed all 65,536 sampled pixels.** See the [device report](../FINDINGS.md). Alpha 9 verified the 64×64 case using image format 42. The Alpha 10 diagnostic uses the same GLSL 330 texelFetch and RGBA8 pattern with a larger source. It does not repeat the Alpha 9 small upload or launch an X server. No desktop selection, system installation or Android vendor change is included.
+ 
+ [Patch 0009](../exp1.6/0009-256-image.patch) extends the format lookup to 256×256. No other size is added. The GFX10.3 profile, GFX11 ACO adaptation, register map, mip fields, GTT USWC policy, synchronization, small clear workaround and readback limits remain unchanged. The uploaded image is 256 KiB. Expected RGBA bytes are x, y, x XOR y and 255.
+ 
+@@ -16,4 +16,4 @@ The [ARM64 descriptor control](../exp1.6/descriptor.c) compares eight Mesa descr
+ 
+ The separate software reference checks every coordinate and injects first-pixel alpha loss, final-pixel corruption, a stale region, all-zero data and a fence timeout. An independent host control tests 3D depth and X11 copy behavior. Neither reference is included in the tablet payload. See [test results](../releases/x540-lab-alpha10/host-tests.txt) and [component credits](../X540-Lab/SOURCES.md).
+ 
+-If the tablet passes, move to a visible 3D application and Linux X11 experiment with separate rendering and presentation evidence. If it fails, save the first failure and preceding evidence. Do not retry.
++The next test is [Alpha 11](../scene/). Retain the Alpha 10 release as the baseline.
+diff --git a/scene/PreviewTest.java b/scene/PreviewTest.java
+new file mode 100644
+index 0000000..e9ad045
+--- /dev/null
++++ b/scene/PreviewTest.java
+@@ -0,0 +1,21 @@
++// SPDX-License-Identifier: MIT
++package org.onelinux.x540lab;
++import java.nio.file.*;
++
++public final class PreviewTest {
++    public static void main(String[] args) throws Exception {
++        LabProtocol.Result r=new LabProtocol.Result("window");
++        for(String line:Files.readAllLines(Path.of(args[0])))r.line(line);
++        r.line("END window exit=0");
++        r.line("CHECKED window");
++        if(!r.ok(0))throw new AssertionError("preview protocol");
++        byte[] source=Files.readAllBytes(Path.of(args[1]));
++        if(source.length!=65536)throw new AssertionError("capture size");
++        for(int i=0;i<16384;i++){
++            int b=4*(i^4032); // flip each 64-row GL frame to top first
++            char c=source[b]!=0?'R':source[b+1]!=0?'C':'B';
++            if(r.frames.charAt(i)!=c)throw new AssertionError("orientation or color at "+i);
++        }
++        System.out.println("PASS JVM preview parser matches all 16384 original RGB samples");
++    }
++}
+diff --git a/scene/README.md b/scene/README.md
+index f55f4be..b55fca7 100644
+--- a/scene/README.md
++++ b/scene/README.md
+@@ -1,19 +1,25 @@
+-# Next milestone • separate 3D and Linux X11 checks
++# X540 Lab Alpha 11 • depth and Linux X11
+ 
+-This is a **host-only reference** for a future tablet experiment. It is not in the Alpha 10 APK. It neither opens a DRM device nor selects a fallback renderer in the native driver. The control explicitly requires llvmpipe and an isolated Xvfb with GLX and TCP disabled.
++[APK and hashes](../releases/x540-lab-alpha11/) · [Tablet and build instructions](../X540-Lab/) · [Device record](../FINDINGS.md) · [Offline tests](../releases/x540-lab-alpha11/host-tests.txt)
+ 
+-Run after the [Noble build](../X540-Lab/README.md) with an absolute B path. The host needs Xlib, xkbcomp, /usr/share/X11/xkb, EGL and local Unix socket access. Run as an ordinary user.
++**Physical Alpha 11 results pending.** Alpha 10 verified a sampled 256×256 upload on the owner's SM-X520. This APK embeds the same exp1.6 driver. No system libraries, Android partitions, power settings or OneLinux-FE desktop defaults change.
+ 
+-    bash scene/control "$B/out" "$B/out/pkg/opt/x540"
++## Test 3D cube
+ 
+-The vertex shader rotates the four vertical faces of an orthographic cube about Y. The horizontal faces have zero projected area. A graphics draw initializes both RGBA8 and D24, avoiding a compute clear. Near faces precede far faces so a missing depth test exposes the incorrect green faces. A CPU check evaluates the projected bounds and seam at every pixel center for four angles. A vertical offset exposes row reversal.
++After the device and buffer checks, the native ARM64 Linux client opens renderD128 under GBM/EGL, requires the Samsung Xclipse 540 RadeonSI/ACO renderer and attaches RGBA8 and D24 renderbuffers. The test requires a 24-bit depth attachment. It uses a graphics draw with GL_ALWAYS to initialize both background and depth, then GL_LESS to test occlusion. There is no compute clear. Mesa's NO_TILING option applies to the ordinary color surface. Depth surfaces can still require tiling. The hardware depth layout, register defaults and any depth metadata handling are unverified.
+ 
+-After each successful 64×64 comparison, the host copies the frame into a 384×384 X window with a vertical flip and nearest-neighbor scaling. XGetImage checks all 147,456 RGB values against the verified source before the next frame. The two negative controls deliberately disable depth rejection or corrupt the final X pixel. Each must fail on frame zero at the intended layer.
++An orthographic vertex shader rotates the four vertical cube faces about Y. Top and bottom project to zero area. Near faces come first. The rear faces are green, which becomes visible if depth rejection fails. A vertical offset exposes an inverted copy. Each pose has a two-second fence wait and 4,096 exact RGBA comparisons against integer projected bounds and the expected seam. A failed fence or mismatch ends the run before the next pose. The transcript gate requires native renderer, GFX submission, direct linear map and completion evidence. The verified captures occupy 65,536 bytes. The next stage checks their SHA-256 and expected pixel contents before opening the X window.
+ 
+-The reference passed all four poses and both injected errors on the build host. There is no physical depth, X11 or accelerated GLX result from this control. The local sandbox initially denied Xvfb socket creation. The passing run used an authenticated, non-networked Xvfb with local socket access.
++## Test Linux X11
+ 
+-## Proposed tablet sequence
++The replay uses a separate process and the Alpha 6 private Xvfb session. Only the disposable chroot receives the temporary xkbcomp link. Xvfb and the client run under UID 65534 with a private authorization cookie, no TCP, GLX or MIT-SHM. The process receives the saved file on standard input. No second GPU test is run.
+ 
+-After the 256×256 result, use a separately gated native GBM/EGL draw with the existing strict renderer check. Verify depth attachment state, GFX submission, fence and pixel evidence before presenting. Retain the verified frame for comparison with the Linux X window, XWD, X4FB and Android consumer. Stop on the first failure. Keep the recovered source frame separate from the X capture. Test only synthetic content.
++The Linux X client maps a 2304×1440 window and copies each frame with XPutImage. The centered square has a scale factor of 22, distinct changing margins and GL rows flipped to X coordinates. XGetImage and the native18 XWD-to-X4FB converter each check 3,317,760 pixels per pose. The converter runs once per pose and each fresh output must have sequence 1, stride 9,216, format 5 and opaque alpha. This exercises repeated snapshots, leaving live stream synchronization untested. The Android app decodes a 64×64 palette sample of each verified X4FB center. It loops the four saved views locally, including reverse playback, only after all checks pass.
+ 
+-For direct GLX, first check whether the intended local server and its authorization are available inside the namespace. Use the existing [provider check](../X540-Lab/validation/provider.c) to require DRI3, Present and a matching SGPU device. The owner-reported Alpha 6 exit 78 occurred before those checks. A successful CPU copy through Xvfb cannot establish direct GLX.
++This is CPU-copy presentation with a saved preview. It does not test accelerated GLX, DRI3, the external display :0, Android's normal SurfaceFlinger path, Gala or interactive frame rate. A failed XGetImage after passing depth points to the X window or copy. A failed X4FB after XGetImage points to the XWD or converter. A bad Android preview after both pass requires a separate app investigation. Preserve the first failure without retrying.
++
++## Offline validation
++
++The host reference build of cube.c used llvmpipe for expected-image validation and injected depth and timeout failures. It is excluded from the tablet payload. The private X11 replay passed with both host Xvfb and ARM64 Xvfb under QEMU user mode, using reference frames as input. A corrupted final screen pixel stopped the host replay before the next frame. The JVM parser matched the saved source samples after row inversion. The reference checks do not exercise physical GPU depth, Android root, SELinux integration, actual Android UI rendering or the kernel's response to a hang.
++
++The earlier control.c prototype remains available in the Alpha 10 source history. The current build uses cube.c and present.c. See [component notices](../X540-Lab/SOURCES.md).
+diff --git a/scene/check.awk b/scene/check.awk
+new file mode 100644
+index 0000000..a5f51b8
+--- /dev/null
++++ b/scene/check.awk
+@@ -0,0 +1,75 @@
++# SPDX-License-Identifier: MIT
++function reject(reason) {
++    print "STOP " reason " at transcript line " NR
++    bad=1
++    exit 65
++}
++function step(n) {
++    if(pos!=n)reject("order")
++    pos++
++}
++BEGIN { if(stage!="cube" && stage!="window")reject("stage"); frame=0; pos=0 }
++/^FAIL |^STOP / { reject("failure") }
++stage=="cube" {
++    if(/^ELIGIBILITY /){ if($0!="ELIGIBILITY failures=0")reject("eligibility"); step(0) }
++    if(/^GL_RENDERER=/){
++        if(index($0,"GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49,")!=1)reject("renderer")
++        step(1)
++    }
++    if(/^DEPTH /){ if($0!="DEPTH bits=24")reject("depth"); step(2) }
++    if(/^PASS GLSL 330 cube$/)step(3)
++    if(/^BEGIN depth frame=/){
++        if(frame>=4 || $0!="BEGIN depth frame=" frame)reject("frame")
++        step(4)
++        cb=submit=0
++    }
++    if(/^ARIEL CB0 /){
++        if(pos!=5 || $0 !~ /^ARIEL CB0 linear=1 dcc=0 /)reject("color")
++        cb=1
++    }
++    if(/^ARIEL submit /){
++        if(pos!=5 || $0 !~ /^ARIEL submit ip=0 bos=[1-9][0-9]* result=0$/)reject("graphics submission")
++        submit=1
++    }
++    if(/^FENCE /){
++        if(!submit || !cb || $0 !~ /^FENCE depth result=0x911[ac]$/)reject("fence")
++        step(5)
++    }
++    if(/^BEGIN depth read$/)step(6)
++    if(/^ARIEL map /){
++        if($0!="ARIEL map linear=1 staging=0 stride=256 format=PIPE_FORMAT_R8G8B8A8_UNORM box=64x64")reject("map")
++        step(7)
++    }
++    if(/^PASS depth /){
++        if($0!="PASS depth frame=" frame " pixels=4096")reject("pixels")
++        step(8)
++        frame++
++        pos=4
++    }
++    if(/^PASS cube complete$/){ if(frame!=4)reject("completion"); step(4); done=1 }
++}
++stage=="window" {
++    if(/^ARIEL / || /^GL_RENDERER=/)reject("unexpected rendering")
++    if(/^Private Xvfb :[0-9]+ CPU copy$/)step(0)
++    if(/^PASS source frames=4 bytes=65536$/)step(1)
++    if(/^BEGIN window /){
++        if(frame>=4 || $0!="BEGIN window frame=" frame)reject("window order")
++        step(2)
++    }
++    if(/^PASS XGetImage /){
++        if($0!="PASS XGetImage frame=" frame " pixels=3317760")reject("X11 pixels")
++        step(3)
++    }
++    if(/^PASS X4FB /){
++        if($0!="PASS X4FB frame=" frame " pixels=3317760")reject("X4FB pixels")
++        step(4)
++    }
++    if(/^FRAME /){
++        if(NF!=3 || $2!=frame || length($3)!=4096 || $3 ~ /[^BRC]/)reject("preview")
++        step(5)
++        frame++
++        pos=2
++    }
++    if(/^PASS window complete$/){ if(frame!=4)reject("completion"); step(2); done=1 }
++}
++END { if(bad || !done || frame!=4)exit 65 }
+diff --git a/scene/compile b/scene/compile
+new file mode 100644
+index 0000000..8794491
+--- /dev/null
++++ b/scene/compile
+@@ -0,0 +1,53 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++set -eo pipefail
++D=$(cd "$(dirname "$0")/.." && pwd)
++B=$(realpath "${1:?Noble toolchain}")
++T=$(realpath "${2:?new build directory}")
++cd "$T"
++A="$D/releases/x540-lab-alpha6"
++P="$D/releases/x540-lab-alpha10"
++for r in "$A" "$P"; do (cd "$r" && sha256sum --quiet -c SHA256SUMS); done
++tar xf "$P/x540-exp1.6-arm64.tar.xz" x540
++(cd x540 && sha256sum --quiet -c SHA256SUMS)
++unzip -p "$A/X540-validation-alpha6.zip" payload.tar.gz | tar xzf - bridge mount-private android.sh
++(cd bridge && sha256sum --quiet -c SHA256SUMS)
++unzip -p "$A/X540-Lab-alpha6.apk" assets/bundle.tar | tar -xOf - base.gz >base.gz
++echo "a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2  base.gz" | sha256sum -c -
++mkdir ubuntu
++tar -xzf base.gz -C ubuntu usr/lib/aarch64-linux-gnu usr/bin/mawk
++cp "$D"/scene/{validate,probe,check.awk} .
++cp "$D/scene/run" bridge/run
++echo alpha11 >.disposable-bridge
++(
++ cd "$B"
++ source ./env
++ flags=(-Wall -Wextra -Werror -O1 -I"$T/x540/include" -I"$D/bridge/native18")
++ cc=(aarch64-linux-gnu-gcc-14 --sysroot="$B/sys" "${flags[@]}" -L"$T/x540/lib" -Wl,-rpath-link,"$T/x540/lib")
++ "${cc[@]}" "$D/scene/cube.c" -lGL -lEGL -lgbm -o "$T/cube"
++ "${cc[@]}" "$D/scene/present.c" -lX11 -o "$T/bridge/present"
++ gcc -DHOST_CONTROL "${flags[@]}" -idirafter sys/usr/include "$D/scene/cube.c" -l:libEGL.so.1 -l:libGL.so.1 -o "$T/control"
++ gcc -DHOST_CONTROL "${flags[@]}" -idirafter sys/usr/include "$D/scene/present.c" -l:libX11.so.6 -o "$T/host-present"
++ gcc -O2 "$D/bridge/native18/frames.c" -o "$T/host-frames"
++)
++# Exclude the historical worker capture executable, keep Xvfb, frames and notices.
++unlink bridge/capture
++(cd bridge && find . \( -type f -o -type l \) ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >SHA256SUMS)
++sha256sum cube validate probe check.awk .disposable-bridge bridge/SHA256SUMS >runner.sha256
++export LIBGL_ALWAYS_SOFTWARE=1 MESA_SHADER_CACHE_DISABLE=true
++timeout 15 ./control dummy >control.log
++grep -E 'HOST CONTROL|PASS depth|PASS cube' control.log
++test "$(stat -c %s cube.rgba)" = 65536
++for fault in INJECT_TIMEOUT INJECT_DEPTH; do
++ mkdir "$fault"
++ (
++  cd "$fault"
++  rc=0
++  env "$fault=1" timeout 15 ../control dummy >log 2>&1 || rc=$?
++  test "$rc" = 1
++  if grep -q '^BEGIN depth frame=1' log; then exit 1; fi
++  if [ "$fault" = INJECT_DEPTH ]; then grep -q '^FAIL depth frame=0' log
++  else grep -q 'FENCE depth result=0x911b' log; if grep -q '^BEGIN depth read' log; then exit 1; fi; fi
++  echo "PASS stop $fault"
++ )
++done
+diff --git a/scene/cube.c b/scene/cube.c
+new file mode 100644
+index 0000000..8afe707
+--- /dev/null
++++ b/scene/cube.c
+@@ -0,0 +1,167 @@
++// SPDX-License-Identifier: MIT
++// Native diagnostic. HOST_CONTROL is compiled separately for offline testing.
++#define GL_GLEXT_PROTOTYPES 1
++#include <GL/gl.h>
++#include <GL/glext.h>
++#include <EGL/egl.h>
++#include <EGL/eglext.h>
++#include <gbm.h>
++#include <unistd.h>
++#include <fcntl.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#define CHECK(x) do { if(!(x)){fprintf(stderr,"FAIL line=%d %s\n",__LINE__,#x); exit(1);} } while(0)
++#include "pattern.h"
++static GLuint shader(GLenum type,const char *src)
++{
++    GLuint id=glCreateShader(type);
++    glShaderSource(id,1,&src,NULL);
++    glCompileShader(id);
++    GLint ok=0;
++    glGetShaderiv(id,GL_COMPILE_STATUS,&ok);
++    if(!ok){
++        char msg[2048]={0};
++        glGetShaderInfoLog(id,sizeof msg,NULL,msg);
++        fprintf(stderr,"%s\n",msg);
++        exit(1);
++    }
++    return id;
++}
++static void draw(GLint rot,int c,int s)
++{
++    // Four vertical cube faces. The horizontal faces have zero projected area.
++    glUniform2f(rot,c/5.f,s/5.f);
++    glDepthFunc(GL_ALWAYS);
++    glDrawArrays(GL_TRIANGLES,0,6); // writes background and far depth via graphics
++    glDepthFunc(GL_LESS);
++#ifdef HOST_CONTROL
++    if(getenv("INJECT_DEPTH"))glDepthFunc(GL_ALWAYS);
++#endif
++    glDrawArrays(GL_TRIANGLES,6,24); // nearer faces first, rear faces last
++    CHECK(glGetError()==GL_NO_ERROR);
++    puts("BEGIN depth fence");
++    GLsync fence=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
++    CHECK(fence);
++    GLenum r=glClientWaitSync(fence,GL_SYNC_FLUSH_COMMANDS_BIT,2000000000ULL);
++#ifdef HOST_CONTROL
++    if(getenv("INJECT_TIMEOUT"))r=GL_TIMEOUT_EXPIRED;
++#endif
++    printf("FENCE depth result=%#x\n",r);
++    CHECK(r==GL_ALREADY_SIGNALED || r==GL_CONDITION_SATISFIED);
++    glDeleteSync(fence);
++    CHECK(glGetError()==GL_NO_ERROR);
++}
++static uint8_t rgba[N][N][4];
++static unsigned rgb(int x,int y)
++{
++    uint8_t *p=rgba[y][x];
++    return (p[0]<<16)|(p[1]<<8)|p[2];
++}
++static void verify(int frame)
++{
++    puts("BEGIN depth read");
++    glReadPixels(0,0,N,N,GL_RGBA,GL_UNSIGNED_BYTE,rgba);
++    CHECK(glGetError()==GL_NO_ERROR);
++    for(int y=0;y<N;y++)for(int x=0;x<N;x++){
++        unsigned expected=reference(frame,x,y);
++        if(rgb(x,y)!=expected || rgba[y][x][3]!=255){
++            fprintf(stderr,"FAIL depth frame=%d xy=%d,%d got=%06x want=%06x\n",
++                    frame,x,y,rgb(x,y),expected);
++            exit(1);
++        }
++    }
++    printf("PASS depth frame=%d pixels=4096\n",frame);
++}
++int main(int argc,char **argv)
++{
++    setbuf(stdout,NULL);
++    if(argc!=2)return 2;
++#ifdef HOST_CONTROL
++    (void)argv;
++    EGLDisplay e=eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA,NULL,NULL);
++#else
++    puts("BEGIN native GBM");
++    int fd=open(argv[1],O_RDWR|O_CLOEXEC);
++    CHECK(fd>=0);
++    struct gbm_device *g=gbm_create_device(fd);
++    CHECK(g);
++    EGLDisplay e=eglGetPlatformDisplay(EGL_PLATFORM_GBM_KHR,g,NULL);
++#endif
++    CHECK(eglInitialize(e,NULL,NULL) && eglBindAPI(EGL_OPENGL_API));
++    const EGLint attr[]={EGL_CONTEXT_MAJOR_VERSION,3,EGL_CONTEXT_MINOR_VERSION,3,
++        EGL_CONTEXT_OPENGL_PROFILE_MASK,EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,EGL_NONE};
++    EGLContext ctx=eglCreateContext(e,EGL_NO_CONFIG_KHR,EGL_NO_CONTEXT,attr);
++    CHECK(ctx!=EGL_NO_CONTEXT && eglMakeCurrent(e,EGL_NO_SURFACE,EGL_NO_SURFACE,ctx));
++    const char *renderer=(const char*)glGetString(GL_RENDERER);
++    CHECK(renderer);
++    printf("GL_RENDERER=%s\nGL_VERSION=%s\n",renderer,glGetString(GL_VERSION));
++    const char prefix[]="Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49,";
++#ifdef HOST_CONTROL
++    CHECK(strncmp(renderer,prefix,sizeof prefix-1) && strstr(renderer,"llvmpipe"));
++    puts("HOST CONTROL ONLY software rejected by native predicate");
++#else
++    CHECK(!strncmp(renderer,prefix,sizeof prefix-1));
++#endif
++    puts("BEGIN RGBA8 D24 framebuffer");
++    GLuint f,color,depth,vao,p=glCreateProgram();
++    glGenVertexArrays(1,&vao);
++    glBindVertexArray(vao);
++    glGenFramebuffers(1,&f);
++    glBindFramebuffer(GL_FRAMEBUFFER,f);
++    glGenRenderbuffers(1,&color);
++    glBindRenderbuffer(GL_RENDERBUFFER,color);
++    glRenderbufferStorage(GL_RENDERBUFFER,GL_RGBA8,N,N);
++    glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_RENDERBUFFER,color);
++    glGenRenderbuffers(1,&depth);
++    glBindRenderbuffer(GL_RENDERBUFFER,depth);
++    glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT24,N,N);
++    glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,depth);
++    CHECK(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
++    GLint bits=0;
++    glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,
++                                           GL_FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE,&bits);
++    printf("DEPTH bits=%d\n",bits);
++    CHECK(bits==24 && glGetError()==GL_NO_ERROR);
++    puts("BEGIN compile cube");
++    glAttachShader(p,shader(GL_VERTEX_SHADER,"#version 330 core\n"
++        "uniform vec2 rot; flat out vec3 col;"
++        "void main(){int face=gl_VertexID/6; int i=int[6](0,1,2,2,1,3)[gl_VertexID%6];"
++        "vec2 a=vec2(i&1,i>>1)*2.-1.;"
++        "if(face==0){col=vec3(0,0,1);gl_Position=vec4(a,0.95,1);return;}"
++        "vec2 q=face==1?vec2(a.x,1):face==2?vec2(-1,a.x):face==3?vec2(a.x,-1):vec2(1,a.x);"
++        "col=face==1?vec3(1,0,0):face==2?vec3(0,1,1):vec3(0,1,0);"
++        "gl_Position=vec4(dot(rot,q)*18.,a.y*18.+4.,dot(vec2(rot.y,-rot.x),q)*18.,32.);}"));
++    glAttachShader(p,shader(GL_FRAGMENT_SHADER,"#version 330 core\n"
++        "flat in vec3 col; out vec4 pixel; void main(){pixel=vec4(col,1);}"));
++    glLinkProgram(p);
++    GLint ok=0;
++    glGetProgramiv(p,GL_LINK_STATUS,&ok);
++    CHECK(ok);
++    glUseProgram(p);
++    GLint rot=glGetUniformLocation(p,"rot");
++    CHECK(rot>=0);
++    glViewport(0,0,N,N);
++    glEnable(GL_DEPTH_TEST);
++    glDisable(GL_DITHER);
++    CHECK(glGetError()==GL_NO_ERROR);
++    puts("PASS GLSL 330 cube");
++    FILE *out=fopen("cube.rgba","wbx");
++    CHECK(out);
++    for(int i=0;i<POSES;i++){
++        printf("BEGIN depth frame=%d\n",i);
++        draw(rot,angles[i][0],angles[i][1]);
++        verify(i);
++        CHECK(fwrite(rgba,1,sizeof rgba,out)==sizeof rgba && !fflush(out));
++    }
++    CHECK(!fclose(out));
++    CHECK(eglMakeCurrent(e,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT));
++    CHECK(eglDestroyContext(e,ctx) && eglTerminate(e));
++#ifndef HOST_CONTROL
++    gbm_device_destroy(g);
++    close(fd);
++#endif
++    puts("PASS cube complete");
++    return 0;
++}
+diff --git a/scene/package b/scene/package
+new file mode 100644
+index 0000000..923d4f6
+--- /dev/null
++++ b/scene/package
+@@ -0,0 +1,52 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++set -eo pipefail
++D=$(cd "$(dirname "$0")/.." && pwd)
++L=$D/X540-Lab
++B=$(realpath "$1")
++T=$(realpath "$2")
++cd "$T"
++sha256sum --quiet -c runner.sha256
++(cd bridge && sha256sum --quiet -c SHA256SUMS)
++(cd x540 && sha256sum --quiet -c SHA256SUMS)
++(
++ cd "$B"
++ source ./env
++ cd "$T"
++ u=$T/ubuntu/usr/lib/aarch64-linux-gnu
++ q=(qemu-aarch64 -E LD_BIND_NOW=1 -E GBM_BACKEND=dri -E MESA_LOADER_DRIVER_OVERRIDE=radeonsi -E LIBGL_DRIVERS_PATH="$T/x540/lib/dri" -E GBM_BACKENDS_PATH="$T/x540/lib/gbm" "$u/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$T/x540/lib:$u")
++ "${q[@]}" --version | sed -n 1p
++ for prog in cube bridge/present mount-private x540/bin/device x540/lib/dri/radeonsi_dri.so; do
++  "${q[@]}" --list "./$prog" >deps
++  echo "PASS ARM64 loader $prog"
++ done
++ for stage in cube window; do
++  sh "$L/tests/fixture" "$stage" >fixture.log
++  "${q[@]}" ubuntu/usr/bin/mawk -v stage="$stage" -f check.awk fixture.log
++  rc=0
++  sed '/^PASS .* frame=3 /d' fixture.log | "${q[@]}" ubuntu/usr/bin/mawk -v stage="$stage" -f check.awk >negative-audit.log || rc=$?
++  test "$rc" = 65
++  echo "PASS ARM64 mawk accepts $stage evidence and rejects missing frame"
++ done
++ "${q[@]}" ubuntu/usr/bin/mawk -v stage=window -f check.awk arm64.log
++ rc=0
++ timeout 15 "${q[@]}" ./cube /dev/null >negative.log 2>&1 || rc=$?
++ test "$rc" = 1
++ grep -q '^FAIL line' negative.log
++ if grep -q '^BEGIN depth frame' negative.log; then exit 1;fi
++ echo 'PASS ARM64 /dev/null refused before drawing'
++)
++tar --sort=name --mtime=@0 --owner=0 --group=0 --mode=u+rwX,go+rX,go-w -czf payload.tar.gz x540 validate android.sh probe mount-private cube check.awk runner.sha256 bridge .disposable-bridge
++python3 - <<'PY'
++import zipfile,pathlib
++with zipfile.ZipFile("input.zip","w") as z:
++ z.writestr(zipfile.ZipInfo("payload.tar.gz"),pathlib.Path("payload.tar.gz").read_bytes())
++PY
++export LAB_MANIFEST=$(sha256sum x540/SHA256SUMS | cut -d' ' -f1)
++export LAB_PAYLOAD=$(sha256sum payload.tar.gz | cut -d' ' -f1)
++bash "$L/build-apk" "$T/base.gz" "$T/input.zip"
++bash "$L/test"
++python3 "$D/scene/test.py"
++python3 "$D/scene/verify-apk.py"
++java -m jdk.compiler/com.sun.tools.javac.Main -d "$L/build/test" "$L/java/LabProtocol.java" "$D/scene/PreviewTest.java"
++java -cp "$L/build/test" org.onelinux.x540lab.PreviewTest "$T/arm64.log" "$T/cube.rgba"
+diff --git a/scene/pattern.h b/scene/pattern.h
+new file mode 100644
+index 0000000..fc3c509
+--- /dev/null
++++ b/scene/pattern.h
+@@ -0,0 +1,14 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++#include <stdlib.h>
++enum { N=64, POSES=4 };
++static const int angles[POSES][2]={{5,0},{4,3},{3,4},{0,5}};
++// Projected bounds and seam at the pixel centers in tenths of a pixel.
++static unsigned reference(int frame,int x,int y)
++{
++    int c=angles[frame][0],s=angles[frame][1];
++    int u=10*x+5-320;
++    if(y>=18 && y<54 && abs(u)<36*(c+s))
++        return u<36*(s-c) ? 0x00ffff : 0xff0000;
++    return 0x0000ff;
++}
+diff --git a/scene/present.c b/scene/present.c
+new file mode 100644
+index 0000000..2a20025
+--- /dev/null
++++ b/scene/present.c
+@@ -0,0 +1,123 @@
++// SPDX-License-Identifier: MIT
++// Private Xvfb replay derived from bridge/present.c. Never opens DRM.
++#include <X11/Xlib.h>
++#include <X11/Xutil.h>
++#include "fb.h"
++#include "pattern.h"
++#include <stdio.h>
++#include <unistd.h>
++#include <sys/wait.h>
++#include <sys/stat.h>
++#include <sys/mman.h>
++#include <fcntl.h>
++
++enum { W=2304,H=1440,SCALE=22,LEFT=(W-N*SCALE)/2,TOP=(H-N*SCALE)/2 };
++#define CHECK(c) do { if(!(c)){fprintf(stderr,"FAIL window line %d %s\n",__LINE__,#c);exit(1);} }while(0)
++static unsigned char capture[POSES][N][N][4];
++
++static void layout(XImage *im)
++{
++    CHECK(im);
++    printf("X11 %dx%d depth=%d bpp=%d stride=%d masks=%lx/%lx/%lx\n",
++           im->width,im->height,im->depth,im->bits_per_pixel,im->bytes_per_line,
++           im->red_mask,im->green_mask,im->blue_mask);
++    CHECK(im->width==W && im->height==H && im->depth==24 &&
++          im->bits_per_pixel==32 && im->bytes_per_line==4*W && im->byte_order==LSBFirst &&
++          im->red_mask==0xff0000 && im->green_mask==0xff00 && im->blue_mask==0xff);
++}
++
++// Different margins on each side reveal cropping and stale or inverted frames.
++static unsigned margin(int x,int y,int frame)
++{
++    return (y<TOP ? 0x735b30 : y>=H-TOP ? 0x2d594d :
++            x<LEFT ? 0x163a58 : 0x3f2952) + frame;
++}
++static void verify(const uint32_t *p,int frame,int opaque)
++{
++    for(int y=0;y<H;y++)for(int x=0;x<W;x++){
++        unsigned want=margin(x,y,frame);
++        if(x>=LEFT && x<W-LEFT && y>=TOP && y<H-TOP)
++            want=reference(frame,(x-LEFT)/SCALE,N-1-(y-TOP)/SCALE);
++        unsigned got=p[y*W+x];
++        if(opaque)want|=0xff000000;
++        else got&=0xffffff;
++        if(got!=want){
++            fprintf(stderr,"FAIL %s frame=%d xy=%d,%d got=%08x expected=%08x\n",
++                    opaque?"X4FB":"XGetImage",frame,x,y,got,want);
++            exit(1);
++        }
++    }
++    printf("PASS %s frame=%d pixels=%d\n",opaque?"X4FB":"XGetImage",frame,W*H);
++}
++
++static void check_fb(const char *frames,int frame)
++{
++    pid_t pid=fork();
++    CHECK(pid>=0);
++    if(!pid){execl(frames,"frames","Xvfb_screen0","fb.bin","once",(char*)NULL);_exit(127);}
++    int status;
++    CHECK(waitpid(pid,&status,0)==pid && WIFEXITED(status) && !WEXITSTATUS(status));
++    int fd=open("fb.bin",O_RDONLY|O_NOFOLLOW);
++    struct stat st;
++    CHECK(fd>=0 && !fstat(fd,&st) && st.st_size==FB_PIXELS+4*W*H);
++    const struct fb_header *h=mmap(NULL,st.st_size,PROT_READ,MAP_PRIVATE,fd,0);
++    CHECK(h!=MAP_FAILED && h->magic==FB_MAGIC && h->width==W && h->height==H &&
++          h->format==5 && h->stride==4*W && __atomic_load_n(&h->seq,__ATOMIC_ACQUIRE)==1);
++    const uint32_t *p=(const uint32_t*)((const char*)h+FB_PIXELS);
++    verify(p,frame,1);
++    char line[N*N+1];
++    for(int y=0;y<N;y++)for(int x=0;x<N;x++){
++        uint32_t c=p[(TOP+y*SCALE+SCALE/2)*W+LEFT+x*SCALE+SCALE/2]&0xffffff;
++        line[y*N+x]=c==0xff0000?'R':c==0xffff?'C':'B';
++    }
++    line[N*N]=0;
++    CHECK(!munmap((void*)h,st.st_size) && !close(fd) && !unlink("fb.bin"));
++    printf("FRAME %d %s\n",frame,line);
++}
++
++int main(int argc,char **argv)
++{
++    setbuf(stdout,NULL);
++    CHECK(argc==2 && getuid()!=0);
++    CHECK(fread(capture,1,sizeof capture,stdin)==sizeof capture && getchar()==EOF && !ferror(stdin));
++    for(int i=0;i<POSES;i++)for(int y=0;y<N;y++)for(int x=0;x<N;x++){
++        const unsigned char *v=capture[i][y][x];
++        CHECK(((unsigned)v[0]<<16 | (unsigned)v[1]<<8 | v[2])==reference(i,x,y) && v[3]==255);
++    }
++    puts("PASS source frames=4 bytes=65536");
++    Display *d=XOpenDisplay(NULL);
++    CHECK(d);
++    int s=DefaultScreen(d);
++    CHECK(DisplayWidth(d,s)==W && DisplayHeight(d,s)==H &&
++          DefaultDepth(d,s)==24 && DefaultVisual(d,s)->class==TrueColor);
++    Window w=XCreateSimpleWindow(d,RootWindow(d,s),0,0,W,H,0,0,0);
++    XMapWindow(d,w);
++    CHECK(!chmod("Xvfb_screen0",0600));
++    for(int i=0;i<POSES;i++){
++        printf("BEGIN window frame=%d\n",i);
++        XImage *im=XCreateImage(d,DefaultVisual(d,s),24,ZPixmap,0,calloc(W*H,4),W,H,32,0);
++        layout(im);
++        CHECK(im->data);
++        uint32_t *pixels=(uint32_t*)im->data;
++        for(int y=0;y<H;y++)for(int x=0;x<W;x++)pixels[y*W+x]=margin(x,y,i);
++        for(int y=0;y<N*SCALE;y++)for(int x=0;x<N*SCALE;x++){
++            const unsigned char *v=capture[i][N-1-y/SCALE][x/SCALE];
++            pixels[(TOP+y)*W+LEFT+x]=(v[0]<<16)|(v[1]<<8)|v[2];
++        }
++#ifdef HOST_CONTROL
++        if(getenv("INJECT_X11"))pixels[W*H-1]^=1;
++#endif
++        XPutImage(d,w,DefaultGC(d,s),im,0,0,0,0,W,H);
++        XSync(d,False);
++        XDestroyImage(im);
++        im=XGetImage(d,w,0,0,W,H,AllPlanes,ZPixmap);
++        layout(im);
++        verify((uint32_t*)im->data,i,0);
++        XDestroyImage(im);
++        check_fb(argv[1],i);
++    }
++    XDestroyWindow(d,w);
++    XCloseDisplay(d);
++    puts("PASS window complete");
++    return 0;
++}
+diff --git a/scene/probe b/scene/probe
+new file mode 100755
+index 0000000..7b8bd8e
+--- /dev/null
++++ b/scene/probe
+@@ -0,0 +1,23 @@
++#!/bin/sh
++# SPDX-License-Identifier: MIT
++# Invoked from validate under a clean environment with a stage timeout.
++set -eu
++base=$PWD/x540
++export LD_LIBRARY_PATH="$base/lib" LIBGL_DRIVERS_PATH="$base/lib/dri" GBM_BACKENDS_PATH="$base/lib/gbm"
++export GBM_BACKEND=dri MESA_LOADER_DRIVER_OVERRIDE=radeonsi X540_EXPERIMENTAL=1 MESA_SHADER_CACHE_DISABLE=true
++export mesa_glthread=false GALLIUM_THREAD=0
++export EGL_LOG_LEVEL=debug LIBGL_DEBUG=verbose
++case "$1" in
++ info|buffers) exec "$base/bin/device" "$1" "$X540_NODE";;
++ cube) export AMD_DEBUG=notiling;;
++ window)
++  unset LD_LIBRARY_PATH
++  (cd bridge && sha256sum --quiet -c SHA256SUMS)
++  sha256sum --quiet -c cube.sha256
++  exec ./bridge/run;;
++ *) exit 2;;
++esac
++"$base/bin/device" eligible "$X540_NODE"
++./cube "$X540_NODE"
++test "$(stat -c %s cube.rgba)" = 65536
++sha256sum cube.rgba >cube.sha256
+diff --git a/scene/run b/scene/run
+new file mode 100755
+index 0000000..1ca4c25
+--- /dev/null
++++ b/scene/run
+@@ -0,0 +1,21 @@
++#!/bin/sh
++# SPDX-License-Identifier: MIT
++set -eu
++umask 077
++unset LD_LIBRARY_PATH DISPLAY XAUTHORITY
++[ "$(pwd -P)" = /opt/x540-test ] && [ -f .session ] || exit 77
++[ "$(cat .disposable-bridge)" = alpha11 ] || exit 77
++chmod o+x . x540
++chmod -R a+rX bridge x540/lib
++[ ! -L /tmp/.X11-unix ] && [ -d /tmp/.X11-unix ] || exit 77
++chmod 1777 /tmp /tmp/.X11-unix
++bin=$PWD/bridge
++work=$(mktemp -d /tmp/x540.XXXXXXXX)
++ln -sT "$bin/xkbcomp" /usr/bin/xkbcomp
++trap 'unlink /usr/bin/xkbcomp; rm -rf "$work"' EXIT
++trap 'exit 1' HUP TERM INT
++exec 7<cube.rgba
++chown 65534:65534 "$work"
++cd "$work"
++setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
++ /usr/bin/env LD_LIBRARY_PATH="$bin/lib:$bin/../x540/lib" "$bin/session" "$bin" <&7
+diff --git a/scene/test.py b/scene/test.py
+new file mode 100644
+index 0000000..88eec14
+--- /dev/null
++++ b/scene/test.py
+@@ -0,0 +1,62 @@
++# SPDX-License-Identifier: MIT
++"""Replay the four-stage controller in a disposable host directory without DRM."""
++from pathlib import Path
++import tempfile, hashlib, subprocess, os, shutil
++here=Path(__file__).resolve().parent
++runner=(here/'validate').read_text()
++fixture=(here.parent/'X540-Lab/tests/fixture').read_text()
++stages=['info','buffers','cube','window']
++def prepare(p,script=fixture):
++ (p/'x540').mkdir()
++ shutil.copy(here/'check.awk',p)
++ f=p/'probe'
++ f.write_text(script); f.chmod(0o700)
++ (p/'x540/.x540-id').write_text('fixture')
++ (p/'x540/SHA256SUMS').write_text(hashlib.sha256(f.read_bytes()).hexdigest()+'  ../probe\n')
++ (p/'enforcing').write_text('1')
++ (p/'validate').write_text(runner.replace('sync -f logs',':').replace('/sys/fs/selinux/enforce','enforcing').replace('/usr/bin/env -i','/usr/bin/env').replace('= aarch64 ]','= '+os.uname().machine+' ]').replace('/dev/dri/renderD128','/dev/null').replace('/dev/dri/renderD[0-9][0-9][0-9]','/dev/null').replace('limit=45','limit=0.25'))
++def run(p,mode,rc,expected,bad='',kind=''):
++ r=subprocess.run(['/bin/sh','validate',mode],cwd=p,env=dict(HOME=str(p),X540_MODEL='SM-X520',bad=bad,kind=kind),capture_output=True,timeout=8)
++ assert r.returncode==rc,(r.returncode,r.stdout,r.stderr)
++ assert ((p/'calls').read_text().split() if (p/'calls').exists() else [])==expected
++for bad,kind,rc in [(s,'exit',42) for s in stages]+[('cube','hang',124),('window','hang',124)]+[(s,'falsepass',65) for s in stages]:
++ with tempfile.TemporaryDirectory() as d:
++  p=Path(d);prepare(p)
++  calls=stages[:stages.index(bad)+1]
++  for i,s in enumerate(calls[:-1]):run(p,s,0,calls[:i+1])
++  run(p,bad,rc,calls,bad,kind)
++  assert (p/('logs/'+bad+'.exit')).read_text().strip()==str(rc)
++  run(p,'window',rc,calls)
++  print('PASS stopped without retry',bad,kind,rc)
++with tempfile.TemporaryDirectory() as d:
++ p=Path(d);prepare(p);run(p,'window',2,[])
++ for i,s in enumerate(stages):run(p,s,0,stages[:i+1])
++ run(p,'window',0,stages)
++ print('PASS individual stages, ordering and repeat suppression')
++with tempfile.TemporaryDirectory() as d:
++ p=Path(d);prepare(p);run(p,'info',0,['info']);(p/'logs/buffers.start').touch()
++ run(p,'window',2,['info'])
++ print('PASS interrupted stage blocked')
++with tempfile.TemporaryDirectory() as d:
++ p=Path(d);prepare(p);(p/'enforcing').write_text('0')
++ run(p,'info',2,[])
++ print('PASS permissive SELinux refused before opening device')
++for stage, cases in {
++ 'cube':[('DEPTH bits=24','DEPTH bits=16'),('ARIEL CB0 linear=1','missing'),
++         ('staging=0','staging=1'),('stride=256','stride=512'),
++         ('bos=6 result=0','bos=6 result=-5'),('0x911c','0x911b'),
++         ('GL_RENDERER=Samsung','GL_RENDERER=llvmpipe'),
++         ('PASS cube complete','missing'),('0 1 2 3','0 2 3'),('PASS depth frame','missing')],
++ 'window':[('XGetImage','missing'),('X4FB','missing'),('0 1 2 3; do\n  echo "BEGIN window','0 1 2; do\n  echo "BEGIN window'),
++           ('bytes=65536','bytes=0'),('PASS window complete','missing'),('tr 0 B','tr 0 X'),
++           ('04096d','04095d'),('3317760','3317759')]
++}.items():
++ for old,new in cases:
++  with tempfile.TemporaryDirectory() as d:
++   p=Path(d);assert old in fixture
++   prepare(p,fixture.replace(old,new))
++   stop=stages.index(stage)
++   for i,s in enumerate(stages[:stop]):run(p,s,0,stages[:i+1])
++   run(p,stage,65,stages[:stop+1])
++   run(p,'window',65,stages[:stop+1])
++   print('PASS rejected altered evidence',stage,old.splitlines()[0])
+diff --git a/scene/validate b/scene/validate
+new file mode 100755
+index 0000000..9d1be60
+--- /dev/null
++++ b/scene/validate
+@@ -0,0 +1,84 @@
++#!/bin/sh
++# SPDX-License-Identifier: MIT
++# Run inside the target chroot. State is local to this copy of the test kit.
++set -eu
++umask 077
++cd "$(dirname "$0")"
++base=$(pwd -P)
++export PATH=/usr/bin:/bin LC_ALL=C
++unset LD_LIBRARY_PATH LD_PRELOAD
++mode=${1:-info}
++case "$mode" in info|buffers|cube|window) ;; *) echo 'Usage: ./validate info|buffers|cube|window' >&2; exit 2;; esac
++mkdir -p logs
++exec 8>logs/.lock
++flock -n 8 || { echo "A test is already running. No retry." >&2; exit 75; }
++node=${X540_NODE:-/dev/dri/renderD128}
++export X540_NODE="$node"
++case "${X540_MODEL:-}" in SM-X520) ;; *) echo 'Set X540_MODEL from Android ro.product.model' >&2; exit 2;; esac
++case "$node" in /dev/dri/renderD[0-9][0-9][0-9]) ;; *) echo 'Invalid render node path' >&2; exit 2;; esac
++die(){ printf '%s\n' "$*" >&2; exit 2; }
++[ "$(cat /sys/fs/selinux/enforce)" = 1 ] || die 'SELinux must be Enforcing and visible in the chroot'
++[ "$(uname -m)" = aarch64 ] || die 'ARM64 chroot required'
++[ -r /proc/sys/kernel/random/boot_id ] || die 'Mount proc in the disposable chroot'
++[ -c "$node" ] || { ls -l /dev/dri >&2 || :; die "Missing $node"; }
++(cd x540 && sha256sum --quiet -c SHA256SUMS)
++boot=$(cat /proc/sys/kernel/random/boot_id)
++# Never export the boot identifier itself.
++identity=$(printf '%s\n' "$boot" "$node" "$(stat -Lc '%t:%T' "$node")" "$(sha256sum x540/SHA256SUMS)"|sha256sum)
++if [ -e .session ]; then
++ [ "$(cat .session)" = "$identity" ] || die 'Boot, driver or render node changed. Preserve these logs and start a fresh kit.'
++else
++ [ "$mode" = info ] || die 'Run info first'
++ printf '%s\n' "$identity" >.session
++ {
++  echo "model=$X540_MODEL SELinux=Enforcing"
++  date -u; uname -srm; getconf GNU_LIBC_VERSION; getconf PAGESIZE
++  cat /etc/os-release
++  cat x540/.x540-id
++  sha256sum x540/SHA256SUMS
++  id
++  ls -l "$node"
++  readlink -f "/sys/class/drm/${node##*/}/device/driver" || :
++ } > logs/environment.txt 2>&1
++fi
++for stage in info buffers cube window; do
++ if [ -e "logs/$stage.start" ]; then
++  [ -f "logs/$stage.exit" ] || die "Interrupted $stage. No retry. Collect logs."
++  rc=$(cat "logs/$stage.exit")
++  [ "$rc" = 0 ] || { echo "Previous $stage failure ($rc). No retry." >&2; exit "$rc"; }
++  if [ "$mode" = "$stage" ]; then echo "$stage already passed. No repeat."; exit 0; fi
++  continue
++ fi
++ case "$mode" in "$stage") ;; *) die "Missing prerequisite: $stage";; esac
++ case "$stage" in info|buffers) limit=30;; *) limit=45;; esac
++ echo "START $stage"
++ date -u >"logs/$stage.start"
++ sync -f logs
++ # Stream progress to ADB even if the kernel blocks a later ioctl.
++ (
++  rc=0
++  timeout --verbose -k 5s "${limit}s" /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$base" X540_NODE="$node" "$base/probe" "$stage" || rc=$?
++  printf '%s\n' "$rc" >"logs/$stage.process-exit"
++ ) 2>&1 | tee "logs/$stage.log"
++ rc=$(cat "logs/$stage.process-exit")
++ # A return code alone cannot establish that the expected checks ran.
++ if [ "$rc" = 0 ]; then
++  log=logs/$stage.log
++  case "$stage" in
++   info)
++    grep -Fxq 'INFO queries complete' "$log" && grep -Fxq 'ELIGIBILITY failures=0' "$log" ||
++      { echo "Info collected. Hardware stage blocked."; rc=65; };;
++   buffers)
++    grep -Fxq 'PASS GFX COPY_DATA fence and guarded readback' "$log" || rc=65
++    grep -Fq 'OK amdgpu_device_deinitialize(dev)' "$log" || rc=65
++    if [ "$stage" = buffers ]; then grep -Fq 'OK amdgpu_cs_ctx_free(ctx)' "$log" || rc=65; fi;;
++   cube|window) awk -v stage="$stage" -f check.awk "$log" || rc=65;;
++  esac
++ fi
++ printf '%s\n' "$rc" >"logs/$stage.exit"
++ printf '%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$stage" "$rc" >>logs/results.tsv
++ sync -f logs
++ echo "END $stage exit=$rc"
++ [ "$rc" = 0 ] || exit "$rc"
++ exit 0
++done
+diff --git a/scene/verify-apk.py b/scene/verify-apk.py
+new file mode 100644
+index 0000000..25eac08
+--- /dev/null
++++ b/scene/verify-apk.py
+@@ -0,0 +1,22 @@
++# SPDX-License-Identifier: MIT
++from pathlib import Path
++import zipfile,io,tarfile,hashlib
++repo=Path(__file__).resolve().parents[1]
++def index(f):
++ return {e.name:(e.linkname,hashlib.sha256(f.extractfile(e).read()).hexdigest() if e.isfile() else None)
++         for e in f if e.name.startswith('x540/')}
++with zipfile.ZipFile(repo/'X540-Lab/build/X540-Lab-alpha11.apk') as apk:
++ with tarfile.open(fileobj=io.BytesIO(apk.read('assets/bundle.tar'))) as b:
++  with tarfile.open(fileobj=b.extractfile('payload.gz')) as p:
++   with tarfile.open(repo/'releases/x540-lab-alpha10/x540-exp1.6-arm64.tar.xz') as dll:
++    data=index(p)
++    assert data==index(dll) and len(data)>150
++    print('PASS Alpha 10 driver contents and links unchanged across',len(data),'entries')
++   for name in ('cube','bridge/present','bridge/frames','bridge/Xvfb','bridge/run','validate','probe'):
++    assert p.getmember(name).mode&0o100
++   for name in ('cube','bridge/present'):
++    content=p.extractfile(name).read()
++    assert content[:4]==b'\x7fELF' and content[18:20]==b'\xb7\x00'
++    assert all(t not in content for t in (b'INJECT_',b'llvmpipe',b'HOST CONTROL'))
++   assert not {'cube.rgba','control','bridge/capture','host-present'}.intersection(p.getnames())
++   print('PASS ARM64 executables, no reference capture or host injection code in payload')
+diff --git a/scene/window-check b/scene/window-check
+new file mode 100644
+index 0000000..ab62abc
+--- /dev/null
++++ b/scene/window-check
+@@ -0,0 +1,48 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++# No device access. An unprivileged user needs local Unix sockets.
++set -eo pipefail
++D=$(cd "$(dirname "$0")/.." && pwd)
++B=$(realpath "$1")
++T=$(realpath "$2")
++cd "$B"
++source ./env
++cd "$T"
++u=$T/ubuntu/usr/lib/aarch64-linux-gnu
++test "$(id -u)" != 0
++for test in host arm64 INJECT_X11; do
++ bin=$(mktemp -d "$T/$test.XXXXXXXX")
++ mkdir "$bin/work"
++ ln -s "$T/bridge/xkb" "$bin/xkb"
++ if [ "$test" = arm64 ]; then
++  for tool in Xvfb present frames; do
++   cat >"$bin/$tool" <<SCRIPT
++#!/bin/sh
++exec qemu-aarch64 "$u/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$T/bridge/lib:$T/x540/lib:$u" "$T/bridge/$tool" "\$@"
++SCRIPT
++   chmod +x "$bin/$tool"
++  done
++ else
++  ln -s "$(command -v Xvfb)" "$bin/Xvfb"
++  ln -s "$T/host-frames" "$bin/frames"
++  ln -s "$T/host-present" "$bin/present"
++ fi
++ (
++  cd "$bin/work"
++  rc=0
++  env "$test=1" timeout 45 "$T/bridge/session" "$bin" <"$T/cube.rgba" >"$T/$test.log" 2>&1 || rc=$?
++  if [ "$test" = INJECT_X11 ]; then
++   test "$rc" = 1
++   grep -q '^FAIL XGetImage frame=0 xy=2303,1439' "$T/$test.log"
++   if grep -q '^BEGIN window frame=1' "$T/$test.log"; then exit 1;fi
++   echo 'PASS host final X pixel fault stopped before next frame'
++  else
++   test "$rc" = 0 || { tail -12 "$T/$test.log" | cut -c1-140;exit 1; }
++   awk -v stage=window -f "$T/check.awk" "$T/$test.log"
++   echo "PASS $test private Xvfb, XGetImage, X4FB and preview"
++   grep '^PASS ' "$T/$test.log"
++  fi
++ )
++done
++diff <(grep '^FRAME ' host.log) <(grep '^FRAME ' arm64.log)
++echo 'PASS identical host and ARM64 previews'
