@@ -2,7 +2,7 @@
 
 [APK and hashes](../releases/x540-lab-alpha11-1/) · [Tablet and build instructions](../X540-Lab/) · [Device record](../FINDINGS.md) · [Offline tests](../releases/x540-lab-alpha11-1/host-tests.txt)
 
-**Alpha 11.1 updates the checker and Android controller.** The SM-X520 owner’s Alpha 11 log shows all 16,384 depth-tested pixels correct and checker exit 65. The new update and the four-frame X11 replay await a physical run.
+**Alpha 11.1 updates the checker and Android controller.** The SM-X520 owner’s Alpha 11 log shows all 16,384 depth-tested pixels correct and checker exit 65. A fresh Alpha 11.1 session passed the corrected checker and all four private X11 snapshots on the tablet. The recovery path below was only simulated.
 
 ## Recover the stopped session
 
@@ -12,7 +12,7 @@ The one-shot recovery checks the original runner hash, session, prerequisites, s
 
 ## Test 3D cube
 
-After the device and buffer checks, the native ARM64 Linux client opens renderD128 under GBM/EGL, requires the Samsung Xclipse 540 RadeonSI/ACO renderer and attaches RGBA8 and D24 renderbuffers. The test requires a 24-bit depth attachment. It uses a graphics draw with GL_ALWAYS to initialize both background and depth, then GL_LESS to test occlusion. The client issues no compute clear. Mesa submitted work on the compute ring during setup. Its purpose remains unconfirmed. Mesa's NO_TILING option applies to the ordinary color surface. Depth surfaces can still require tiling. The hardware depth layout, register defaults and any depth metadata handling are unverified.
+After the device and buffer checks, the native ARM64 Linux client opens renderD128 under GBM/EGL, requires the Samsung Xclipse 540 RadeonSI/ACO renderer and attaches RGBA8 and D24 renderbuffers. The test requires a 24-bit depth attachment. It uses a graphics draw with GL_ALWAYS to initialize both background and depth, then GL_LESS to test occlusion. The client issues no compute clear. Mesa submitted work on the compute ring during setup. Its purpose remains unconfirmed. Mesa's NO_TILING option applies to the ordinary color surface. Depth surfaces can still require tiling. The four poses verify occlusion for this workload. General depth layouts and metadata behavior remain unverified.
 
 An orthographic vertex shader rotates the four vertical cube faces about Y. Top and bottom project to zero area. Near faces come first. The rear faces are green, which becomes visible if depth rejection fails. A vertical offset exposes an inverted copy. Each pose has a two-second fence wait and 4,096 exact RGBA comparisons against integer projected bounds and the expected seam. A failed fence or mismatch ends the run before the next pose. The transcript gate requires native renderer, GFX submission, direct linear map and completion evidence. The verified captures occupy 65,536 bytes. The next stage checks their SHA-256 and expected pixel contents before opening the X window.
 

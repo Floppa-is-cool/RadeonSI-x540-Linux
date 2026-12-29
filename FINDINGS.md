@@ -1,4 +1,6 @@
-# Xclipse 540 on Linux • SM-X520 hardware findings through Alpha 11
+# Xclipse 540 on Linux • SM-X520 hardware findings through Alpha 11.1
+
+**December 29, 2026 • Alpha 11.1** — The owner’s fresh SM-X520 run passed all four stages with exit 0 and accepted evidence. Native D24 rendering matched 16,384 pixels. Private Xvfb readback and X4FB each matched 13,271,040 pixels across four saved poses.
 
 **December 29, 2026 • Alpha 11** — The owner’s SM-X520 completed four native depth-tested poses. The application stopped on an evidence-checking error before X11. [Alpha 11.1](releases/x540-lab-alpha11-1/) preserves that verdict and adds a one-time check of the saved output.
 
@@ -38,13 +40,26 @@ The hardware evidence comes from owner-supplied SM-X520 results. The build host 
 | [10](scale/) | Format 42 confirmed at 256×256. All 16 sampled regions passed the GPU fence and exact pixel test. The destination remained 64×64. |
 | [11](scene/) | Four 64×64 D24 occlusion poses matched exactly. An unexpected setup submission caused the checker to return 65. X11 stayed locked. |
 
+## Alpha 11.1 device evidence
+
+The owner cleaned up the previous session and started fresh. This exercised the corrected checker in normal use. In-place recovery of an old capture remains host-tested only.
+
+| Stage | Owner-reported result |
+|---|---|
+| Info | Zero eligibility failures, SM-X520 X520XXUBDZJA, enforcing |
+| Buffers | USWC allocation and PRIME sharing, guarded graphics copy and completed fence with 0xa53719ce |
+| Cube | Xclipse 540 RadeonSI/ACO, 24-bit depth, one IP 1 setup submit followed by four distinct IP 0 submissions and satisfied fences, 4 × 4,096 correct RGBA pixels |
+| Window | Private Xvfb, 65,536 bytes of source captures, 2304×1440, depth 24, 32 bpp, stride 9,216. Each XGetImage and X4FB check matched every pixel on all four poses. Android received four preview messages. |
+
+Only the 64×64 target was rendered by RadeonSI. The client expanded it on the CPU and added margins. Each pose used a new converter and fresh output. The private server used display number 0. That does not resolve the older connection failure to a different external server with the same number. There was no GLX or DRI3 test. The preview messages establish receipt, leaving Android display correctness, live buffer reuse and the reported desktop blackout unresolved.
+
 ## Alpha 11 device evidence
 
 The owner reported successful eligibility, buffer sharing and fenced COPY_DATA readback of `0xa53719ce`. The exp1.6 EGL/GBM context reported Samsung Xclipse 540, RadeonSI, ACO and Mesa 26.1.0. D24 attachment size was 24 bits. Each pose showed one successful graphics submission, a satisfied fence (`0x911c`), linear RGBA8 readback with stride 256 and 4,096 matching pixels. This verifies occlusion through color output for these four poses. It does not measure raw depth values, stencil or sustained 3D workloads.
 
 During framebuffer creation the log showed `ARIEL submit ip=1 bos=6 result=0`. The AMDGPU UAPI names IP 1 COMPUTE and IP 0 GFX. The log shows submission success only. Its exact command and independent compute correctness remain unknown. The application initializes its background with a graphics draw. The older compute-clear problem remains open.
 
-Alpha 11's checker expected every submission within a graphics frame and rejected the setup line after the probe finished. Its exit 65 and evidence=false remain part of the record. [Alpha 11.1](scene/) recognizes that single event only between framebuffer setup and the depth-size report. A saved-session recheck must find that event and verify the four independent GFX submissions, fences, maps and captures. The new checker and four-frame Linux X11 replay await physical validation. No raw tablet logs are published.
+Alpha 11's checker expected every submission within a graphics frame and rejected the setup line after the probe finished. Its exit 65 and evidence=false remain part of the record. [Alpha 11.1](scene/) recognizes that single event only between framebuffer setup and the depth-size report. A saved-session recheck must find that event and verify the four independent GFX submissions, fences, maps and captures. The subsequent fresh Alpha 11.1 run is recorded above. No raw tablet logs are published.
 
 ## Alpha 10 device evidence
 
@@ -71,7 +86,7 @@ The evidence supports format 42 for this workload. It does not establish a unive
 
 ## Next experiments and OneLinux-FE
 
-1. Recheck the saved [Alpha 11 cube and X11 replay](scene/) on the same boot without resubmitting the cube. Keep render-to-texture, blending, stencil and sustained workloads independent. Preserve exp1.4 and exp1.5 as reference builds.
+1. Test a bounded EGL application on a local X11 display with one persistent native18 frame producer. Keep render-to-texture, blending, stencil and sustained workloads independent. Preserve exp1.4 and exp1.5 as reference builds.
 2. Keep the [compute-clear investigation](exp1.4/) separate. Test packed invocation IDs and image descriptor behavior independently. The successful fragment sampler cannot resolve either compute question.
 3. Diagnose local X socket availability and authorization before DRI3/GLX. Compare guest XWD, X4FB and Android output on a static pattern with the [OneLinux-FE frame audit](https://github.com/Floppa-is-cool/OneLinux-FE/blob/baf3c2e10f2a80093b9d0c04f2e875f021161669/native18/gpu/GRID.md). Determine the first divergent layer before attributing black regions or cursor-only output to the GPU. Check Gala logs independently.
 4. Test real applications and presentation before changing desktop selection. Keep the native backend opt-in, preserve existing recovery and fallbacks, and measure performance and temperature only after correctness. No production app change or performance claim follows from these results.
