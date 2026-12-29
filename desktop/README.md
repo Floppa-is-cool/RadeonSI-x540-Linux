@@ -1,6 +1,8 @@
-# OneLinux-FE 0.20 alpha 1 companion
+# OneLinux-FE 0.20 alpha 1 and 2 companion
 
-Baseline b6310cb5fc7ec081c55719e0b18cb0b651e07640. Read [FINDINGS](../FINDINGS.md) first. Leave exp1.6 and Lab 11.1 intact. The SM-X520 owner verified 65,536 samples in Alpha 10, four D24 poses (16,384 pixels) and four saved frames expanded by CPU (13,271,040 pixels per X11 and X4FB check) in 11.1. No physical tests of this extension yet.
+[Current desktop handoff](HANDOFF.md) · FE alpha 2 uses the same driver archive. The next physical gate is guest libdrm classification.
+
+Baseline b6310cb5fc7ec081c55719e0b18cb0b651e07640. Read [FINDINGS](../FINDINGS.md) first. Leave exp1.6 and Lab 11.1 intact. The SM-X520 owner verified 65,536 samples in Alpha 10, four D24 poses (16,384 pixels) and four saved frames expanded by CPU (13,271,040 pixels per X11 and X4FB check) in 11.1. The FE alpha 1 tablet attempt stopped before allocation. Live desktop rendering remains unverified.
 
 0010 is an isolated Mesa 26.1.0 experiment for the OneLinux-FE native18-radeonsi branch. With X540_EXPERIMENTAL=1 and X540_X11_COPY=1 the XImage presentation frontend opens a RadeonSI pipe through renderD128. It uses mapped color data for X11 copies. The loader's software presentation choice describes the transport. The driver build has no software rasterizer. There is no DRI3, zero-copy display or Vulkan here. Extending linear resources, formats and graphics clears to desktop sizes is unvalidated. Keep single-threaded submission precautions, USWC, no tiling and compression restrictions. Do not copy these libraries to a system prefix.
 
