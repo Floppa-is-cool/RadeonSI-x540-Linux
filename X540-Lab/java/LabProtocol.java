@@ -4,7 +4,7 @@ package org.onelinux.x540lab;
 import java.util.Arrays;
 
 final class LabProtocol {
-    static final String[] STAGES = {"info", "buffers", "texture"};
+    static final String[] STAGES = {"info", "buffers", "cube", "window"};
     static boolean supported(String model) {
         return "SM-X520".equals(model);
     }
@@ -21,15 +21,24 @@ final class LabProtocol {
     static final class Result {
         final String stage;
         boolean end, checked;
-        boolean summary;
+        boolean summary, invalid;
+        final StringBuilder frames=new StringBuilder();
         Result(String s) {stage=s;}
         void line(String s) {
+            if(stage.equals("window") && s.startsWith("FRAME ")){
+                int i=frames.length()/4096;
+                if(i>=4 || s.length()!=4104 || !s.startsWith("FRAME "+i+" ") ||
+                        !s.substring(8).matches("[BRC]+"))invalid=true;
+                else frames.append(s.substring(8));
+            }
             if(s.equals("PASS "+stage+" complete"))summary=true;
             if (s.equals("END "+stage+" exit=0")) end=true;
             if (s.equals("CHECKED "+stage) && end) checked=true;
             if (stage.equals("cleanup") && (s.equals("CLEAN done") || s.equals("CLEAN absent"))) checked=true;
             if (stage.equals("logs") && s.equals("LOGS end")) checked=true;
         }
-        boolean ok(int code) {return code == 0 && checked && (!stage.equals("texture") || summary);}
+        boolean ok(int code) {return code==0 && checked && !invalid &&
+                (!stage.equals("cube") || summary) &&
+                (!stage.equals("window") || (summary && frames.length()==16384));}
     }
 }

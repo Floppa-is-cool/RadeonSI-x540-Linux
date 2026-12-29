@@ -46,6 +46,7 @@ final class Session {
     String id(){return prefs.getString("id","");}
     boolean exists(){return !id().isEmpty();}
     int node(){return prefs.getInt("node",128);}
+    String preview(){return prefs.getString("preview","");}
     int passed(){return prefs.getInt("passed",0);}
     boolean blocked(){return prefs.getBoolean("stop",false);}
     boolean hasLog(){return log.length()>0;}
@@ -103,11 +104,11 @@ final class Session {
             LabProtocol.Result result=new LabProtocol.Result(name);
             int code=-1;
             try{
-                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 10 =====");
+                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 11 =====");
                 write(Build.MODEL+"  "+Build.DISPLAY+"  renderD"+chosen);
                 write("Requesting temporary root");
                 code=run(args+script(),result);
-                write("Root exit="+code+"   evidence="+result.checked);
+                write("Root exit="+code+"   evidence="+result.ok(code));
             }catch(Exception e){
                 code=-1;
                 try{write("STOP "+e.getClass().getSimpleName()+" "+e.getMessage());}catch(IOException ignored){}
@@ -117,6 +118,7 @@ final class Session {
                 boolean ok=result.ok(rc);
                 SharedPreferences.Editor edit=prefs.edit();
                 if(!aux && ok){
+                    if(name.equals("window"))edit.putString("preview",result.frames.toString());
                     edit.putInt("passed",passed()+1).putBoolean("stop",false);
                 }
                 if(name.equals("cleanup") && ok)edit.clear();
@@ -127,7 +129,8 @@ final class Session {
                 else if(name.equals("logs"))message="Device logs appended. Export the transcript.";
                 else if(name.equals("info"))message="Device info passed. Review the log before continuing.";
                 else if(name.equals("buffers"))message="Buffers passed. GPU drawing is still untested.";
-                else message="All 65,536 texture pixels matched. Export the log.";
+                else if(name.equals("cube"))message="Four depth checks passed. Test X11 with the saved frames.";
+                else message="All four X11 and X4FB frames matched. Export the log.";
                 if(!edit.putString("status",message).commit()){
                     prefs.edit().putBoolean("stop",true).putString("status","Cannot save results. Stop testing.").apply();
                 }
@@ -143,7 +146,7 @@ final class Session {
             Future<Void> reader=pipes.submit(()->{
                 try(BufferedReader in=new BufferedReader(new InputStreamReader(process.getInputStream(),StandardCharsets.UTF_8))){
                     for(String line;(line=in.readLine())!=null;){
-                        write(line);
+                        write(line.startsWith("FRAME ")? "X4FB preview received" : line);
                         result.line(line);
                     }
                 }

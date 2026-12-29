@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+set -eu
+umask 077
+unset LD_LIBRARY_PATH DISPLAY XAUTHORITY
+[ "$(pwd -P)" = /opt/x540-test ] && [ -f .session ] || exit 77
+[ "$(cat .disposable-bridge)" = alpha11 ] || exit 77
+chmod o+x . x540
+chmod -R a+rX bridge x540/lib
+[ ! -L /tmp/.X11-unix ] && [ -d /tmp/.X11-unix ] || exit 77
+chmod 1777 /tmp /tmp/.X11-unix
+bin=$PWD/bridge
+work=$(mktemp -d /tmp/x540.XXXXXXXX)
+ln -sT "$bin/xkbcomp" /usr/bin/xkbcomp
+trap 'unlink /usr/bin/xkbcomp; rm -rf "$work"' EXIT
+trap 'exit 1' HUP TERM INT
+exec 7<cube.rgba
+chown 65534:65534 "$work"
+cd "$work"
+setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
+ /usr/bin/env LD_LIBRARY_PATH="$bin/lib:$bin/../x540/lib" "$bin/session" "$bin" <&7

@@ -1,0 +1,52 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -eo pipefail
+D=$(cd "$(dirname "$0")/.." && pwd)
+L=$D/X540-Lab
+B=$(realpath "$1")
+T=$(realpath "$2")
+cd "$T"
+sha256sum --quiet -c runner.sha256
+(cd bridge && sha256sum --quiet -c SHA256SUMS)
+(cd x540 && sha256sum --quiet -c SHA256SUMS)
+(
+ cd "$B"
+ source ./env
+ cd "$T"
+ u=$T/ubuntu/usr/lib/aarch64-linux-gnu
+ q=(qemu-aarch64 -E LD_BIND_NOW=1 -E GBM_BACKEND=dri -E MESA_LOADER_DRIVER_OVERRIDE=radeonsi -E LIBGL_DRIVERS_PATH="$T/x540/lib/dri" -E GBM_BACKENDS_PATH="$T/x540/lib/gbm" "$u/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$T/x540/lib:$u")
+ "${q[@]}" --version | sed -n 1p
+ for prog in cube bridge/present mount-private x540/bin/device x540/lib/dri/radeonsi_dri.so; do
+  "${q[@]}" --list "./$prog" >deps
+  echo "PASS ARM64 loader $prog"
+ done
+ for stage in cube window; do
+  sh "$L/tests/fixture" "$stage" >fixture.log
+  "${q[@]}" ubuntu/usr/bin/mawk -v stage="$stage" -f check.awk fixture.log
+  rc=0
+  sed '/^PASS .* frame=3 /d' fixture.log | "${q[@]}" ubuntu/usr/bin/mawk -v stage="$stage" -f check.awk >negative-audit.log || rc=$?
+  test "$rc" = 65
+  echo "PASS ARM64 mawk accepts $stage evidence and rejects missing frame"
+ done
+ "${q[@]}" ubuntu/usr/bin/mawk -v stage=window -f check.awk arm64.log
+ rc=0
+ timeout 15 "${q[@]}" ./cube /dev/null >negative.log 2>&1 || rc=$?
+ test "$rc" = 1
+ grep -q '^FAIL line' negative.log
+ if grep -q '^BEGIN depth frame' negative.log; then exit 1;fi
+ echo 'PASS ARM64 /dev/null refused before drawing'
+)
+tar --sort=name --mtime=@0 --owner=0 --group=0 --mode=u+rwX,go+rX,go-w -czf payload.tar.gz x540 validate android.sh probe mount-private cube check.awk runner.sha256 bridge .disposable-bridge
+python3 - <<'PY'
+import zipfile,pathlib
+with zipfile.ZipFile("input.zip","w") as z:
+ z.writestr(zipfile.ZipInfo("payload.tar.gz"),pathlib.Path("payload.tar.gz").read_bytes())
+PY
+export LAB_MANIFEST=$(sha256sum x540/SHA256SUMS | cut -d' ' -f1)
+export LAB_PAYLOAD=$(sha256sum payload.tar.gz | cut -d' ' -f1)
+bash "$L/build-apk" "$T/base.gz" "$T/input.zip"
+bash "$L/test"
+python3 "$D/scene/test.py"
+python3 "$D/scene/verify-apk.py"
+java -m jdk.compiler/com.sun.tools.javac.Main -d "$L/build/test" "$L/java/LabProtocol.java" "$D/scene/PreviewTest.java"
+java -cp "$L/build/test" org.onelinux.x540lab.PreviewTest "$T/arm64.log" "$T/cube.rgba"

@@ -1,0 +1,53 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -eo pipefail
+D=$(cd "$(dirname "$0")/.." && pwd)
+B=$(realpath "${1:?Noble toolchain}")
+T=$(realpath "${2:?new build directory}")
+cd "$T"
+A="$D/releases/x540-lab-alpha6"
+P="$D/releases/x540-lab-alpha10"
+for r in "$A" "$P"; do (cd "$r" && sha256sum --quiet -c SHA256SUMS); done
+tar xf "$P/x540-exp1.6-arm64.tar.xz" x540
+(cd x540 && sha256sum --quiet -c SHA256SUMS)
+unzip -p "$A/X540-validation-alpha6.zip" payload.tar.gz | tar xzf - bridge mount-private android.sh
+(cd bridge && sha256sum --quiet -c SHA256SUMS)
+unzip -p "$A/X540-Lab-alpha6.apk" assets/bundle.tar | tar -xOf - base.gz >base.gz
+echo "a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2  base.gz" | sha256sum -c -
+mkdir ubuntu
+tar -xzf base.gz -C ubuntu usr/lib/aarch64-linux-gnu usr/bin/mawk
+cp "$D"/scene/{validate,probe,check.awk} .
+cp "$D/scene/run" bridge/run
+echo alpha11 >.disposable-bridge
+(
+ cd "$B"
+ source ./env
+ flags=(-Wall -Wextra -Werror -O1 -I"$T/x540/include" -I"$D/bridge/native18")
+ cc=(aarch64-linux-gnu-gcc-14 --sysroot="$B/sys" "${flags[@]}" -L"$T/x540/lib" -Wl,-rpath-link,"$T/x540/lib")
+ "${cc[@]}" "$D/scene/cube.c" -lGL -lEGL -lgbm -o "$T/cube"
+ "${cc[@]}" "$D/scene/present.c" -lX11 -o "$T/bridge/present"
+ gcc -DHOST_CONTROL "${flags[@]}" -idirafter sys/usr/include "$D/scene/cube.c" -l:libEGL.so.1 -l:libGL.so.1 -o "$T/control"
+ gcc -DHOST_CONTROL "${flags[@]}" -idirafter sys/usr/include "$D/scene/present.c" -l:libX11.so.6 -o "$T/host-present"
+ gcc -O2 "$D/bridge/native18/frames.c" -o "$T/host-frames"
+)
+# Exclude the historical worker capture executable, keep Xvfb, frames and notices.
+unlink bridge/capture
+(cd bridge && find . \( -type f -o -type l \) ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >SHA256SUMS)
+sha256sum cube validate probe check.awk .disposable-bridge bridge/SHA256SUMS >runner.sha256
+export LIBGL_ALWAYS_SOFTWARE=1 MESA_SHADER_CACHE_DISABLE=true
+timeout 15 ./control dummy >control.log
+grep -E 'HOST CONTROL|PASS depth|PASS cube' control.log
+test "$(stat -c %s cube.rgba)" = 65536
+for fault in INJECT_TIMEOUT INJECT_DEPTH; do
+ mkdir "$fault"
+ (
+  cd "$fault"
+  rc=0
+  env "$fault=1" timeout 15 ../control dummy >log 2>&1 || rc=$?
+  test "$rc" = 1
+  if grep -q '^BEGIN depth frame=1' log; then exit 1; fi
+  if [ "$fault" = INJECT_DEPTH ]; then grep -q '^FAIL depth frame=0' log
+  else grep -q 'FENCE depth result=0x911b' log; if grep -q '^BEGIN depth read' log; then exit 1; fi; fi
+  echo "PASS stop $fault"
+ )
+done

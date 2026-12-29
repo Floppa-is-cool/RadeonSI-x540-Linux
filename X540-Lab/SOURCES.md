@@ -1,3 +1,5 @@
+Alpha 11 uses the [Alpha 10 exp1.6 driver](../releases/x540-lab-alpha10/) unchanged, the Alpha 6 Ubuntu Base, namespace helper, Xvfb, xkbcomp, X keyboard data, session script and OneLinux-FE frames converter. The pinned X server packages are in [ubuntu.lock](../bridge/ubuntu.lock). The APK carries their notices in bridge/notices. The converter, header, original license and notice are preserved in [native18](../bridge/native18/). New scene code and adaptations of the Alpha 6 bridge are under [MIT](LICENSE). The host-only negative controls stay outside the APK.
+
 Alpha 10 extends the same image format selection to a 256×256 view in exp1.6 patch 0009. The offline 3D and X11 prototype uses the existing bridge session script. Its host-only program is excluded from the APK.
 
 Alpha 9 adds exp1.5 patch 0008 and a descriptor control to the exp1.4 series. The GFX11 image format comparison was informed by JimVulkan RadeonSI v2.3.0, src/amd/common/ac_gpu_info.c and ac_descriptors.c. Mesa 26.1.0 supplies the format tables. See ../scale/README.md for scope.

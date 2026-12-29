@@ -1,0 +1,48 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# No device access. An unprivileged user needs local Unix sockets.
+set -eo pipefail
+D=$(cd "$(dirname "$0")/.." && pwd)
+B=$(realpath "$1")
+T=$(realpath "$2")
+cd "$B"
+source ./env
+cd "$T"
+u=$T/ubuntu/usr/lib/aarch64-linux-gnu
+test "$(id -u)" != 0
+for test in host arm64 INJECT_X11; do
+ bin=$(mktemp -d "$T/$test.XXXXXXXX")
+ mkdir "$bin/work"
+ ln -s "$T/bridge/xkb" "$bin/xkb"
+ if [ "$test" = arm64 ]; then
+  for tool in Xvfb present frames; do
+   cat >"$bin/$tool" <<SCRIPT
+#!/bin/sh
+exec qemu-aarch64 "$u/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$T/bridge/lib:$T/x540/lib:$u" "$T/bridge/$tool" "\$@"
+SCRIPT
+   chmod +x "$bin/$tool"
+  done
+ else
+  ln -s "$(command -v Xvfb)" "$bin/Xvfb"
+  ln -s "$T/host-frames" "$bin/frames"
+  ln -s "$T/host-present" "$bin/present"
+ fi
+ (
+  cd "$bin/work"
+  rc=0
+  env "$test=1" timeout 45 "$T/bridge/session" "$bin" <"$T/cube.rgba" >"$T/$test.log" 2>&1 || rc=$?
+  if [ "$test" = INJECT_X11 ]; then
+   test "$rc" = 1
+   grep -q '^FAIL XGetImage frame=0 xy=2303,1439' "$T/$test.log"
+   if grep -q '^BEGIN window frame=1' "$T/$test.log"; then exit 1;fi
+   echo 'PASS host final X pixel fault stopped before next frame'
+  else
+   test "$rc" = 0 || { tail -12 "$T/$test.log" | cut -c1-140;exit 1; }
+   awk -v stage=window -f "$T/check.awk" "$T/$test.log"
+   echo "PASS $test private Xvfb, XGetImage, X4FB and preview"
+   grep '^PASS ' "$T/$test.log"
+  fi
+ )
+done
+diff <(grep '^FRAME ' host.log) <(grep '^FRAME ' arm64.log)
+echo 'PASS identical host and ARM64 previews'
