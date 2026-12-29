@@ -1,0 +1,15 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -eo pipefail
+D=$(cd "$(dirname "$0")" && pwd)
+B=$(realpath "${1:?new empty directory}")
+bash "$D/../exp1.4/prepare" "$B"
+cd "$B"
+JOBS=${JOBS:-4} bash kit/build-noble "$B/kit"
+for p in "$D"/../exp1.{5,6}/0*.patch "$D/0010-x11.patch"; do
+ patch --fuzz=0 -p1 -d mesa-26.1.0 <"$p"
+done
+source ./env
+export M4="$PWD/host/usr/bin/m4"
+ninja -C b -j${JOBS:-4}
+bash "$D/package" "$B" "$B/driver"

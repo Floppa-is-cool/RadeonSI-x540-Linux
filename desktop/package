@@ -1,0 +1,19 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -eo pipefail
+D=$(cd "$(dirname "$0")" && pwd)
+cd "$1"
+source ./env
+dest=$(realpath -m "$2")
+test ! -e "$dest"
+mkdir -p "$dest"
+cp -a pkg/opt/x540/. "$dest/"
+DESTDIR="$PWD/x11-install" meson install -C b --strip >/dev/null
+cp -a x11-install/opt/x540/lib/. "$dest/lib/"
+aarch64-linux-gnu-gcc-14 --sysroot="$PWD/sys" -I"$dest/include" -Wall -Wextra -Werror -O2 "$D/live.c" -L"$dest/lib" -Wl,-rpath-link,"$dest/lib" -lGL -lEGL -lX11 -o "$dest/bin/live"
+cp "$D"/{0010-x11.patch,live.c} "$D"/../exp1.{5,6}/0*.patch "$dest/notices/"
+echo 'x540-26.1.0-exp1.6-x11-trial1' >"$dest/.x540-id"
+cd "$dest"
+find . \( -type f -o -type l \) ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
+chmod -R u+rwX,go+rX .
+sha256sum SHA256SUMS
