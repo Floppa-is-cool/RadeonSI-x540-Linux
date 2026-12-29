@@ -1,0 +1,92 @@
+Offline controls only. Device calls simulated. Reference images used for X11.
+ld.so (Ubuntu GLIBC 2.39-0ubuntu8.8) stable release version 2.39.
+PASS ARM64 loader cube
+PASS ARM64 loader bridge/present
+PASS ARM64 loader mount-private
+PASS ARM64 loader x540/bin/device
+PASS ARM64 loader x540/lib/dri/radeonsi_dri.so
+PASS ARM64 mawk accepts recovery fixture
+PASS ARM64 mawk accepts cube evidence and rejects missing frame
+PASS ARM64 mawk accepts window evidence and rejects missing frame
+PASS ARM64 /dev/null refused before drawing
+Signer #1 certificate SHA-256 digest: 7f3b25d50925a69d1806f2c7612ca3bf253a15ee03149c8c4f90e470d99f9049
+PASS stage order, persisted stops, root input validation, evidence and exit gates
+PASS APK dex, assembly, pinned ARM64 archive digests
+PASS root, model, enforcing and missing-device guards
+PASS damaged stdin refused before extraction
+PASS namespace failure before chroot, saved mount log, no GPU access
+PASS verified extraction, namespace preconditions, four simulated stages and log recovery
+PASS busy cleanup refusal, reboot gate and scoped deletion
+PASS published Alpha 11 checker exit 65 reproduced, saved proof retained, audit-only upgrade and gated X11
+PASS JVM controller, full binary pipe, failure lockout, no retries, recovery, export and cleanup
+PASS JVM recovery only from audit stop, stage advanced without another cube
+PASS stopped without retry info exit 42
+PASS stopped without retry buffers exit 42
+PASS stopped without retry cube exit 42
+PASS stopped without retry window exit 42
+PASS stopped without retry cube hang 124
+PASS stopped without retry window hang 124
+PASS stopped without retry info falsepass 65
+PASS stopped without retry buffers falsepass 65
+PASS stopped without retry cube falsepass 65
+PASS stopped without retry window falsepass 65
+PASS individual stages, ordering and repeat suppression
+PASS interrupted stage blocked
+PASS permissive SELinux refused before opening device
+PASS rejected altered evidence cube DEPTH bits=24
+PASS rejected altered evidence cube ARIEL CB0 linear=1
+PASS rejected altered evidence cube staging=0
+PASS rejected altered evidence cube stride=256
+PASS rejected altered evidence cube bos=6 result=0
+PASS rejected altered evidence cube 0x911c
+PASS rejected altered evidence cube GL_RENDERER=Samsung
+PASS rejected altered evidence cube PASS cube complete
+PASS rejected altered evidence cube 0 1 2 3
+PASS rejected altered evidence cube PASS depth frame
+PASS rejected altered evidence window XGetImage
+PASS rejected altered evidence window X4FB
+PASS rejected altered evidence window 0 1 2 3; do
+PASS rejected altered evidence window bytes=65536
+PASS rejected altered evidence window PASS window complete
+PASS rejected altered evidence window tr 0 B
+PASS rejected altered evidence window 04096d
+PASS rejected altered evidence window 3317760
+PASS strict setup boundary, graphics-only fence submissions and missing/duplicate/error rejection
+PASS recheck guard process
+PASS recheck guard hang
+PASS recheck guard exit
+PASS recheck guard prerequisite
+PASS recheck guard capture
+PASS recheck guard digest
+PASS recheck guard started
+PASS recheck guard changed
+PASS recheck guard repeat
+PASS Alpha 10 driver contents and links unchanged across 165 entries
+PASS ARM64 executables, no reference capture or host injection code in payload
+PASS Alpha 11 Ubuntu Base, driver, GPU executables, namespace helper and X11 files unchanged
+PASS JVM preview parser matches all 16384 original RGB samples
+PASS host private Xvfb, XGetImage, X4FB and preview
+PASS source frames=4 bytes=65536
+PASS XGetImage frame=0 pixels=3317760
+PASS X4FB frame=0 pixels=3317760
+PASS XGetImage frame=1 pixels=3317760
+PASS X4FB frame=1 pixels=3317760
+PASS XGetImage frame=2 pixels=3317760
+PASS X4FB frame=2 pixels=3317760
+PASS XGetImage frame=3 pixels=3317760
+PASS X4FB frame=3 pixels=3317760
+PASS window complete
+PASS arm64 private Xvfb, XGetImage, X4FB and preview
+PASS source frames=4 bytes=65536
+PASS XGetImage frame=0 pixels=3317760
+PASS X4FB frame=0 pixels=3317760
+PASS XGetImage frame=1 pixels=3317760
+PASS X4FB frame=1 pixels=3317760
+PASS XGetImage frame=2 pixels=3317760
+PASS X4FB frame=2 pixels=3317760
+PASS XGetImage frame=3 pixels=3317760
+PASS X4FB frame=3 pixels=3317760
+PASS window complete
+PASS host final X pixel fault stopped before next frame
+PASS identical host and ARM64 previews
+PASS Alpha 11 patch replay matches source tree
