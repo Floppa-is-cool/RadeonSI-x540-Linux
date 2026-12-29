@@ -49,6 +49,11 @@ final class Session {
     String preview(){return prefs.getString("preview","");}
     int passed(){return prefs.getInt("passed",0);}
     boolean blocked(){return prefs.getBoolean("stop",false);}
+    boolean canRecheck(){
+        return !busy && LabProtocol.allowed("recheck",passed(),blocked(),exists()) &&
+                !prefs.getBoolean("startedWithUpdate",false) &&
+                (status().startsWith("cube stopped • exit 65.") || recent().contains("\nEND cube exit=65\n"));
+    }
     boolean hasLog(){return log.length()>0;}
     String status(){return prefs.getString("status","No tests run. Root is requested only when you continue.");}
     synchronized String recent(){return tail.toString();}
@@ -88,6 +93,7 @@ final class Session {
     }
     void start(String name,int number){
         if(busy || !LabProtocol.allowed(name,passed(),blocked(),exists()))return;
+        if(name.equals("recheck") && !canRecheck())return;
         final boolean aux=name.equals("logs")||name.equals("cleanup");
         final String sid=exists()?id():UUID.randomUUID().toString().replace("-","");
         final int chosen=exists()?node():number;
@@ -95,6 +101,7 @@ final class Session {
         if(!aux){
             // Commit a stop record BEFORE asking su. Only a verified success clears it.
             if(!prefs.edit().putString("id",sid).putInt("node",chosen).putBoolean("stop",true)
+                    .putBoolean("startedWithUpdate",true)
                     .putString("status","Interrupted during "+name+". Save logs. Do not retry.").commit()){
                 throw new IllegalStateException("Could not save start marker");
             }
@@ -104,7 +111,7 @@ final class Session {
             LabProtocol.Result result=new LabProtocol.Result(name);
             int code=-1;
             try{
-                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 11 =====");
+                write("===== "+new Date()+"   "+name+"   X540 Lab alpha 11.1 =====");
                 write(Build.MODEL+"  "+Build.DISPLAY+"  renderD"+chosen);
                 write("Requesting temporary root");
                 code=run(args+script(),result);
@@ -129,7 +136,7 @@ final class Session {
                 else if(name.equals("logs"))message="Device logs appended. Export the transcript.";
                 else if(name.equals("info"))message="Device info passed. Review the log before continuing.";
                 else if(name.equals("buffers"))message="Buffers passed. GPU drawing is still untested.";
-                else if(name.equals("cube"))message="Four depth checks passed. Test X11 with the saved frames.";
+                else if(name.equals("cube") || name.equals("recheck"))message="Four depth checks passed. Test X11 with the saved frames.";
                 else message="All four X11 and X4FB frames matched. Export the log.";
                 if(!edit.putString("status",message).commit()){
                     prefs.edit().putBoolean("stop",true).putString("status","Cannot save results. Stop testing.").apply();
@@ -154,8 +161,8 @@ final class Session {
             });
             Future<Void> writer=pipes.submit(()->{
                 try(OutputStream out=process.getOutputStream()){
-                    if(result.stage.equals("info")){
-                        try(InputStream in=app.getAssets().open("bundle.tar")){copy(in,out);}
+                    if(result.stage.equals("info") || result.stage.equals("recheck")){
+                        try(InputStream in=app.getAssets().open(result.stage.equals("info")?"bundle.tar":"audit.tar")){copy(in,out);}
                     }
                 }
                 return null;

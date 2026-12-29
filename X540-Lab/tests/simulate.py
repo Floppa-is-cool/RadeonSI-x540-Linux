@@ -4,7 +4,7 @@ import os,subprocess,tempfile,hashlib,tarfile,io,zipfile,shlex
 from pathlib import Path
 assert os.geteuid()!=0,'Run host tests without root'
 build=Path('build')
-apk=zipfile.ZipFile(build/'X540-Lab-alpha11.apk')
+apk=zipfile.ZipFile(build/'X540-Lab-alpha11.1.apk')
 bundle=apk.read('assets/bundle.tar')
 shell=apk.read('assets/root.sh').decode()
 assert shell==(build/'assets/root.sh').read_text() and '@BUNDLE@' not in shell
@@ -25,9 +25,10 @@ with tempfile.TemporaryDirectory() as work:
     enforced=w/'enforcing'
     enforced.write_text('1')
     (w/'outside').write_text('preserve')
-    def simulate(stage,rc,stdin=b'',policy='Enforcing',model='SM-X520',uid='0',device=True,mount_rc=0,firmware='X520XXUBDZJA'):
+    def simulate(stage,rc,stdin=b'',policy='Enforcing',model='SM-X520',uid='0',device=True,mount_rc=0,firmware='X520XXUBDZJA',legacy=False):
         cmd=(build/'test'/stage).read_text()
         assert cmd.endswith(shell)
+        if legacy:cmd=cmd[:-len(shell)]+original
         subprocess.run(['sh','-n'],input=cmd.encode(),check=True)
         cmd=cmd.replace('/data/local/tmp',work).replace('/proc/sys/kernel/random/boot_id',str(boot))
         cmd=cmd.replace('/sys/fs/selinux/enforce',str(enforced)).replace('/dev/dri/renderD$number','/dev/null' if device else '/no-render-node')
@@ -80,3 +81,41 @@ with tempfile.TemporaryDirectory() as work:
     assert not tree.exists() and (w/'outside').read_text()=='preserve'
     assert 'CLEAN absent' in simulate('cleanup',0)
     print('PASS busy cleanup refusal, reboot gate and scoped deletion')
+
+    # Replay an in-place update from the exact published package. All device
+    # operations remain stubbed. Build the saved pixels independently of Mesa.
+    previous=Path('../releases/x540-lab-alpha11/X540-Lab-alpha11.apk')
+    assert hashlib.sha256(previous.read_bytes()).hexdigest()=='35d0f4c6440507296b594a1fa29242d5e74c7ccf0a59f9c9f5f83f568a7733e7'
+    with zipfile.ZipFile(previous) as old:
+        original=old.read('assets/root.sh').decode()
+        oldbundle=old.read('assets/bundle.tar')
+    audit=apk.read('assets/audit.tar')
+    assert hashlib.sha256(audit).hexdigest() in shell
+    simulate('info',0,oldbundle,legacy=True)
+    simulate('buffers',0,legacy=True)
+    stop=simulate('cube',65,legacy=True)
+    assert 'PASS cube complete' in stop and 'STOP graphics submission' in stop
+    logs=kit/'logs'
+    oldproof={p:p.read_bytes() for p in logs.glob('cube.*')}
+    assert (logs/'cube.process-exit').read_text().strip()=='0'
+    pixels=bytearray()
+    for c,s in [(5,0),(4,3),(3,4),(0,5)]:
+        for y in range(64):
+            for x in range(64):
+                u=10*x+5-320
+                if 18<=y<54 and abs(u)<36*(c+s):
+                    pixels.extend((0,255,255,255) if u<36*(s-c) else (255,0,0,255))
+                else:
+                    pixels.extend((0,0,255,255))
+    capture=kit/'cube.rgba'
+    capture.write_bytes(pixels)
+    (kit/'cube.sha256').write_text(hashlib.sha256(pixels).hexdigest()+'  cube.rgba\n')
+    assert (kit/'calls').read_text().split()==['info','buffers','cube']
+    verified=simulate('recheck',0,audit)
+    assert 'CHECKED recheck' in verified and 'PASS recheck complete' in verified
+    assert (kit/'calls').read_text().split()==['info','buffers','cube']
+    assert all(p.read_bytes()==b for p,b in oldproof.items())
+    assert 'CHECKED window' in simulate('window',0)
+    assert (kit/'calls').read_text().split()==['info','buffers','cube','window']
+    assert 'CLEAN done' in simulate('cleanup',0)
+    print('PASS published Alpha 11 checker exit 65 reproduced, saved proof retained, audit-only upgrade and gated X11')

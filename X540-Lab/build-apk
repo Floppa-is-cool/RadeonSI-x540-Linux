@@ -26,7 +26,7 @@ if [ ! -f "$keystore" ];then
  keytool -genkeypair -keystore "$keystore" -storepass:env LAB_PASSWORD -alias lab -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=X540 Lab private alpha'
 fi
 if [ -z "${LAB_PASSWORD:-}" ];then export LAB_PASSWORD=$(cat build/local.password);fi
-apk=build/X540-Lab-alpha11.apk
+apk=build/X540-Lab-alpha11.1.apk
 "$tools/apksigner" sign --ks "$keystore" --ks-pass env:LAB_PASSWORD --v4-signing-enabled false --out "$apk" "$work/aligned.apk"
 "$tools/apksigner" verify --verbose --print-certs "$apk"
 "$tools/zipalign" -c -p 4 "$apk"

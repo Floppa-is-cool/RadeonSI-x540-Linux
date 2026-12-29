@@ -10,12 +10,13 @@ final class LabProtocol {
     }
     static boolean allowed(String stage, int passed, boolean stopped, boolean hasSession) {
         if (stage.equals("cleanup") || stage.equals("logs")) return hasSession;
+        if (stage.equals("recheck")) return stopped && passed==2 && hasSession;
         int pos = Arrays.asList(STAGES).indexOf(stage);
         return !stopped && pos >= 0 && pos == passed && hasSession == (pos > 0);
     }
     static String command(String script, String stage, String id, int node) {
         if (!id.matches("[0-9a-f]{32}") || node!=128 ||
-            (!Arrays.asList(STAGES).contains(stage) && !stage.equals("logs") && !stage.equals("cleanup"))) throw new IllegalArgumentException("Invalid session parameters");
+            (!Arrays.asList(STAGES).contains(stage) && !stage.equals("recheck") && !stage.equals("logs") && !stage.equals("cleanup"))) throw new IllegalArgumentException("Invalid session parameters");
         return "sid="+id+"\nstage="+stage+"\nnumber="+node+"\n"+script;
     }
     static final class Result {
@@ -38,7 +39,7 @@ final class LabProtocol {
             if (stage.equals("logs") && s.equals("LOGS end")) checked=true;
         }
         boolean ok(int code) {return code==0 && checked && !invalid &&
-                (!stage.equals("cube") || summary) &&
+                (!(stage.equals("cube") || stage.equals("recheck")) || summary) &&
                 (!stage.equals("window") || (summary && frames.length()==16384));}
     }
 }

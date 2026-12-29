@@ -23,6 +23,10 @@ sha256sum --quiet -c runner.sha256
  for stage in cube window; do
   sh "$L/tests/fixture" "$stage" >fixture.log
   "${q[@]}" ubuntu/usr/bin/mawk -v stage="$stage" -f check.awk fixture.log
+  if [ "$stage" = cube ]; then
+   "${q[@]}" ubuntu/usr/bin/mawk -v stage=cube -v recovery=1 -f check.awk fixture.log
+   echo 'PASS ARM64 mawk accepts recovery fixture'
+  fi
   rc=0
   sed '/^PASS .* frame=3 /d' fixture.log | "${q[@]}" ubuntu/usr/bin/mawk -v stage="$stage" -f check.awk >negative-audit.log || rc=$?
   test "$rc" = 65
@@ -46,7 +50,7 @@ export LAB_MANIFEST=$(sha256sum x540/SHA256SUMS | cut -d' ' -f1)
 export LAB_PAYLOAD=$(sha256sum payload.tar.gz | cut -d' ' -f1)
 bash "$L/build-apk" "$T/base.gz" "$T/input.zip"
 bash "$L/test"
-python3 "$D/scene/test.py"
+CUBE_REFERENCE="$T/cube.rgba" python3 "$D/scene/test.py"
 python3 "$D/scene/verify-apk.py"
 java -m jdk.compiler/com.sun.tools.javac.Main -d "$L/build/test" "$L/java/LabProtocol.java" "$D/scene/PreviewTest.java"
 java -cp "$L/build/test" org.onelinux.x540lab.PreviewTest "$T/arm64.log" "$T/cube.rgba"

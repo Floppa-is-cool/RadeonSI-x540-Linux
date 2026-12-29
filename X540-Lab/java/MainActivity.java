@@ -117,7 +117,7 @@ public final class MainActivity extends Activity {
         add(head,chip,dp(46),dp(46),0,0);
         LinearLayout name=box(1);name.setPadding(dp(13),0,0,0);
         put(name,text("X540 Lab",25,INK,true),0);put(name,text("RadeonSI  /  exp1.6",13,MUTED,false),0);
-        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  11",GOLD,0xff392f26),WRAP,WRAP,0,0);
+        add(head,name,0,WRAP,0,1);add(head,tag("ALPHA  11.1",GOLD,0xff392f26),WRAP,WRAP,0,0);
         put(main,head,0);
         LinearLayout hw=box(0);
         device=text("",14,INK,true);add(hw,device,0,WRAP,0,1);
@@ -190,11 +190,12 @@ public final class MainActivity extends Activity {
             badges[i].setTextColor(color);indices[i].setTextColor(color);
             indices[i].setBackground(shape(i<n?DARK:active&&stopped?FAIL:LINE,11));
         }
-        status.setTextColor(stopped?RED:s.busy?GOLD:MUTED);
+        boolean recheck=s.canRecheck();
+        status.setTextColor(recheck?GOLD:stopped?RED:s.busy?GOLD:MUTED);
         status.setText(!supported?"Requires the ARM64 Galaxy Tab S10 FE SM-X520.":
-            s.busy?"Running "+s.action+"… Keep the app open.":s.status());
-        boolean ready=supported&&!s.busy&&!stopped&&n<4;
-        run.setText(!supported?"Unsupported device":s.busy?"Working…":stopped?"Session stopped":
+            s.busy?"Running "+s.action+"… Keep the app open.":recheck?"Check the saved Alpha 11 frames once without drawing again.":s.status());
+        boolean ready=supported&&!s.busy&&(!stopped||recheck)&&n<4;
+        run.setText(!supported?"Unsupported device":s.busy?"Working…":recheck?"Recheck saved cube":stopped?"Session stopped":
                 n==4?"Checks complete":new String[]{"Run device info","Test buffers","Test 3D cube","Test Linux X11"}[n]);
         run.setTextColor(ready?BG:MUTED);run.setBackground(shape(ready?MINT:LINE,14));
         enable(run,ready);
@@ -210,12 +211,18 @@ public final class MainActivity extends Activity {
         }
     }
     private void confirm(){
+        if(supported && s.canRecheck()){
+            new AlertDialog.Builder(this).setTitle("Recheck saved cube")
+                .setMessage("Use temporary root to verify the original exit codes, transcript and pixels. This runs once on the same boot. No GPU work or X11 test will start.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->start("recheck")).show();
+            return;
+        }
         int i=s.passed(); if(i>=4 || s.busy || s.blocked() || !supported)return;
         if(i==0 && getFilesDir().getUsableSpace()<500L*1024*1024){note("Free at least 500 MiB before starting.");return;}
         String[] messages={
             "Allow temporary root to unpack a private Ubuntu environment under /data/local/tmp and query renderD"+node+". This stage does not draw. Save work before starting.",
             "First GPU submission. Copy four bytes on the graphics ring and check the fence and memory. Android may freeze or reboot. Save work and review the info log first.",
-            "Draw four cube angles with a depth buffer. This is the first hardware depth test and may freeze or reboot Android. Continue only after a clean buffer test.",
+            "Draw four cube angles with a depth buffer. This GPU test may freeze or reboot Android. Continue only after a clean buffer test.",
             "Replay the verified frames in a private Linux X window. Check the X11 and X4FB pixels. The preview uses saved frames and makes no new GPU submissions."};
         new AlertDialog.Builder(this).setTitle(TITLES[i]).setMessage(messages[i]+"\n\nOnly this check will run.")
             .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->start(LabProtocol.STAGES[i])).show();

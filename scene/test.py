@@ -60,3 +60,45 @@ for stage, cases in {
    run(p,stage,65,stages[:stop+1])
    run(p,'window',65,stages[:stop+1])
    print('PASS rejected altered evidence',stage,old.splitlines()[0])
+
+# Distinguish the one observed D24 setup submit from the four fence flushes.
+setup='ARIEL submit ip=1 bos=6 result=0'
+gfx='ARIEL submit ip=0 bos=6 result=0'
+with tempfile.TemporaryDirectory() as d:
+ sample=subprocess.check_output(['sh',str(here.parent/'X540-Lab/tests/fixture'),'cube'],cwd=d,text=True)
+def audit(data,rc=65,recovery=1):
+ r=subprocess.run(['awk','-v','stage=cube','-v',f'recovery={recovery}','-f',str(here/'check.awk')],input=data,text=True,capture_output=True)
+ assert r.returncode==rc,r.stdout
+audit(sample,0)
+audit(sample.replace(setup,''),0,0)
+for a,b in [(setup,''),(setup,setup+'\n'+setup),(setup,gfx),(setup,setup.replace('bos=6','bos=7')),
+            (setup,setup[:-1]+'1'),(gfx,setup),(gfx,''),(gfx,gfx+'\n'+gfx),(gfx,gfx[:-1]+'1'),
+            ('BEGIN depth fence',''),('BEGIN RGBA8 D24 framebuffer',''),('PASS cube complete','STOP failure')]:
+ audit(sample.replace(a,b,1))
+audit(sample.replace(setup,'').replace('DEPTH bits=24','DEPTH bits=24\n'+setup))
+print('PASS strict setup boundary, graphics-only fence submissions and missing/duplicate/error rejection')
+
+for problem in ['process','hang','exit','prerequisite','capture','digest','started','changed','repeat']:
+ with tempfile.TemporaryDirectory() as d:
+  p=Path(d);prepare(p)
+  for i,s in enumerate(stages[:3]):run(p,s,0,stages[:i+1])
+  (p/'logs/cube.exit').write_text('65')
+  # Reference from the four-angle offline control, never packaged on device.
+  ref=os.environ.get('CUBE_REFERENCE')
+  if ref:
+   shutil.copyfile(ref,p/'cube.rgba')
+   (p/'cube.sha256').write_text(hashlib.sha256((p/'cube.rgba').read_bytes()).hexdigest()+'  cube.rgba\n')
+  if problem=='process':(p/'logs/cube.process-exit').write_text('1')
+  if problem=='hang':(p/'logs/cube.process-exit').write_text('124')
+  if problem=='exit':(p/'logs/cube.exit').write_text('1')
+  if problem=='prerequisite':(p/'logs/buffers.exit').write_text('65')
+  if problem=='capture':(p/'cube.rgba').write_bytes(b'broken')
+  if problem=='digest':(p/'cube.sha256').write_text('invalid')
+  if problem=='started':(p/'logs/window.start').touch()
+  if problem in ['changed','repeat']:
+   if not ref:continue
+   run(p,'recheck',0,stages[:3])
+   if problem=='changed':(p/'cube.rgba').write_bytes(b'broken')
+  run(p,'recheck',2 if problem in ['changed','repeat','started'] else 65,stages[:3])
+  if problem!='repeat':run(p,'window',1 if problem=='exit' else 65,stages[:3])
+  print('PASS recheck guard',problem)

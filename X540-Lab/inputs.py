@@ -12,6 +12,13 @@ vals={'BASE':sha(base),'PAYLOAD':sha(payload)}
 assert vals['BASE']=='a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2'
 assert vals['PAYLOAD']==os.environ['LAB_PAYLOAD']
 with tarfile.open(fileobj=io.BytesIO(payload),mode='r:gz') as kit:
+    with tarfile.open(dest/'audit.tar','w',format=tarfile.USTAR_FORMAT) as tar:
+        for name in ('check.awk','validate','runner.sha256'):
+            entry=tarfile.TarInfo(name)
+            entry.mode=0o700 if name=='validate' else 0o600
+            entry.size=kit.getmember(name).size
+            tar.addfile(entry,kit.extractfile(name))
+    vals['AUDIT']=sha((dest/'audit.tar').read_bytes())
     vals['HELPER']=sha(kit.extractfile('mount-private').read())
     vals['RUNNER']=sha(kit.extractfile('runner.sha256').read())
     vals['INSIDE']=sha(kit.extractfile('android.sh').read())

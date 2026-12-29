@@ -1,4 +1,6 @@
-# Xclipse 540 on Linux • SM-X520 hardware findings through Alpha 10
+# Xclipse 540 on Linux • SM-X520 hardware findings through Alpha 11
+
+**December 29, 2026 • Alpha 11** — The owner’s SM-X520 completed four native depth-tested poses. The application stopped on an evidence-checking error before X11. [Alpha 11.1](releases/x540-lab-alpha11-1/) preserves that verdict and adds a one-time check of the saved output.
 
 **The SM-X520 owner confirmed native RadeonSI sampled all 65,536 texels of a 256×256 RGBA8 upload correctly.** The December 28, 2026 Alpha 10 log follows the first successful 64×64 fetch in Alpha 9.
 
@@ -34,6 +36,15 @@ The hardware evidence comes from owner-supplied SM-X520 results. The build host 
 | [8](releases/x540-lab-alpha8/) | Native sampler compiled and linked. The first 64×64 sample returned (0,0,0,0) at (0,0) instead of (0,0,0,255). Exit 1. The remaining 4,095 pixels were unreported. Neither 256×256 case ran. |
 | [9](releases/x540-lab-alpha9/) | The isolated format change passed the 64×64 case with all bytes correct. Device info, buffers and texture each exited zero with evidence accepted. |
 | [10](scale/) | Format 42 confirmed at 256×256. All 16 sampled regions passed the GPU fence and exact pixel test. The destination remained 64×64. |
+| [11](scene/) | Four 64×64 D24 occlusion poses matched exactly. An unexpected setup submission caused the checker to return 65. X11 stayed locked. |
+
+## Alpha 11 device evidence
+
+The owner reported successful eligibility, buffer sharing and fenced COPY_DATA readback of `0xa53719ce`. The exp1.6 EGL/GBM context reported Samsung Xclipse 540, RadeonSI, ACO and Mesa 26.1.0. D24 attachment size was 24 bits. Each pose showed one successful graphics submission, a satisfied fence (`0x911c`), linear RGBA8 readback with stride 256 and 4,096 matching pixels. This verifies occlusion through color output for these four poses. It does not measure raw depth values, stencil or sustained 3D workloads.
+
+During framebuffer creation the log showed `ARIEL submit ip=1 bos=6 result=0`. The AMDGPU UAPI names IP 1 COMPUTE and IP 0 GFX. The log shows submission success only. Its exact command and independent compute correctness remain unknown. The application initializes its background with a graphics draw. The older compute-clear problem remains open.
+
+Alpha 11's checker expected every submission within a graphics frame and rejected the setup line after the probe finished. Its exit 65 and evidence=false remain part of the record. [Alpha 11.1](scene/) recognizes that single event only between framebuffer setup and the depth-size report. A saved-session recheck must find that event and verify the four independent GFX submissions, fences, maps and captures. The new checker and four-frame Linux X11 replay await physical validation. No raw tablet logs are published.
 
 ## Alpha 10 device evidence
 
@@ -60,7 +71,7 @@ The evidence supports format 42 for this workload. It does not establish a unive
 
 ## Next experiments and OneLinux-FE
 
-1. Test [Alpha 11 depth and X11 replay](scene/) separately. Keep render-to-texture, blending, stencil and sustained workloads independent. Preserve exp1.4 and exp1.5 as reference builds.
+1. Recheck the saved [Alpha 11 cube and X11 replay](scene/) on the same boot without resubmitting the cube. Keep render-to-texture, blending, stencil and sustained workloads independent. Preserve exp1.4 and exp1.5 as reference builds.
 2. Keep the [compute-clear investigation](exp1.4/) separate. Test packed invocation IDs and image descriptor behavior independently. The successful fragment sampler cannot resolve either compute question.
 3. Diagnose local X socket availability and authorization before DRI3/GLX. Compare guest XWD, X4FB and Android output on a static pattern with the [OneLinux-FE frame audit](https://github.com/Floppa-is-cool/OneLinux-FE/blob/baf3c2e10f2a80093b9d0c04f2e875f021161669/native18/gpu/GRID.md). Determine the first divergent layer before attributing black regions or cursor-only output to the GPU. Check Gala logs independently.
 4. Test real applications and presentation before changing desktop selection. Keep the native backend opt-in, preserve existing recovery and fallbacks, and measure performance and temperature only after correctness. No production app change or performance claim follows from these results.

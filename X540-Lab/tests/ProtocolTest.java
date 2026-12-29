@@ -11,11 +11,12 @@ public final class ProtocolTest {
     public static void main(String[] args)throws Exception{
         String script=Files.readString(Path.of("build/assets/root.sh"));
         String sid="0123456789abcdef0123456789abcdef";
-        String[] commands={"info","buffers","cube","window","logs","cleanup"};
+        String[] commands={"info","buffers","cube","window","recheck","logs","cleanup"};
         for(String c:commands){
             for(int i=0;i<=4;i++)for(boolean stop:new boolean[]{false,true})for(boolean session:new boolean[]{false,true}){
                 boolean allowed=LabProtocol.allowed(c,i,stop,session);
                 if(c.equals("logs")||c.equals("cleanup")) check(allowed==session);
+                else if(c.equals("recheck"))check(allowed==(i==2&&stop&&session));
                 else check(allowed==(!stop&&i<4&&commands[i].equals(c)&&session==(i>0)));
             }
             Files.writeString(Path.of("build/test/"+c),LabProtocol.command(script,c,sid,128));
@@ -23,7 +24,7 @@ public final class ProtocolTest {
             LabProtocol.Result r=new LabProtocol.Result(c);
             check(!r.ok(0));r.line("CHECKED "+c);check(!r.ok(0));
             r.line("END "+c+" exit=0");check(!r.ok(0));r.line("CHECKED "+c);
-            if(c.equals("cube")||c.equals("window")){check(!r.ok(0));r.line("PASS "+c+" complete");}
+            if(c.equals("cube")||c.equals("recheck")||c.equals("window")){check(!r.ok(0));r.line("PASS "+c+" complete");}
             if(c.equals("window")){
                 check(!r.ok(0));
                 for(int j=0;j<4;j++)r.line("FRAME "+j+" "+"B".repeat(4096));

@@ -8,7 +8,7 @@ base=$(pwd -P)
 export PATH=/usr/bin:/bin LC_ALL=C
 unset LD_LIBRARY_PATH LD_PRELOAD
 mode=${1:-info}
-case "$mode" in info|buffers|cube|window) ;; *) echo 'Usage: ./validate info|buffers|cube|window' >&2; exit 2;; esac
+case "$mode" in info|buffers|cube|recheck|window) ;; *) echo 'Usage: ./validate info|buffers|cube|recheck|window' >&2; exit 2;; esac
 mkdir -p logs
 exec 8>logs/.lock
 flock -n 8 || { echo "A test is already running. No retry." >&2; exit 75; }
@@ -41,10 +41,46 @@ else
   readlink -f "/sys/class/drm/${node##*/}/device/driver" || :
  } > logs/environment.txt 2>&1
 fi
+# Only the Alpha 11 checker failure is recoverable. Never invoke probe here.
+saved_cube() {
+ for prior in info buffers cube; do
+  [ -s "logs/$prior.start" ] && [ "$(cat "logs/$prior.process-exit")" = 0 ] ||
+   { echo "STOP missing or failed $prior process"; return 65; }
+ done
+ [ "$(cat logs/info.exit)" = 0 ] && [ "$(cat logs/buffers.exit)" = 0 ] &&
+ [ "$(cat logs/cube.exit)" = 65 ] || { echo "STOP unexpected original verdict"; return 65; }
+ awk -v stage=cube -v recovery=1 -f check.awk logs/cube.log || return 65
+ expected='9a4bb8902b4c335c2cee72028b802ed08d436c302fdc7cc97c0407a03f9ec489  cube.rgba'
+ [ "$(cat cube.sha256)" = "$expected" ] && [ "$(sha256sum cube.rgba)" = "$expected" ] ||
+  { echo "STOP saved cube digest"; return 65; }
+ echo 'PASS saved cube setup=1 graphics=4 pixels=16384 bytes=65536'
+}
+if [ "$mode" = recheck ]; then
+ [ ! -e logs/recheck.start ] && [ ! -e logs/window.start ] || die 'Recheck unavailable. No retry.'
+ echo 'START recheck'
+ date -u >logs/recheck.start
+ sync -f logs
+ rc=0
+ saved_cube >logs/recheck.log 2>&1 || rc=$?
+ cat logs/recheck.log
+ if [ "$rc" = 0 ]; then echo 'PASS recheck complete'; fi
+ printf '%s\n' "$rc" > logs/recheck.process-exit
+ printf '%s\n' "$rc" > logs/recheck.exit
+ printf '%s\trecheck\t%s\n' "$(date -u +%FT%TZ)" "$rc" >>logs/results.tsv
+ sync -f logs
+ echo "END recheck exit=$rc"
+ exit "$rc"
+fi
 for stage in info buffers cube window; do
  if [ -e "logs/$stage.start" ]; then
   [ -f "logs/$stage.exit" ] || die "Interrupted $stage. No retry. Collect logs."
   rc=$(cat "logs/$stage.exit")
+  if [ "$mode" = window ] && [ "$stage" = cube ] && [ "$rc" = 65 ] &&
+     [ -s logs/recheck.start ] && [ "$(cat logs/recheck.exit)" = 0 ] &&
+     [ "$(cat logs/recheck.process-exit)" = 0 ]; then
+   saved_cube || exit 65
+   continue
+  fi
   [ "$rc" = 0 ] || { echo "Previous $stage failure ($rc). No retry." >&2; exit "$rc"; }
   if [ "$mode" = "$stage" ]; then echo "$stage already passed. No repeat."; exit 0; fi
   continue

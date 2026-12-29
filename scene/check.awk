@@ -16,19 +16,35 @@ stage=="cube" {
         if(index($0,"GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49,")!=1)reject("renderer")
         step(1)
     }
-    if(/^DEPTH /){ if($0!="DEPTH bits=24")reject("depth"); step(2) }
+    if(/^BEGIN RGBA8 D24 framebuffer$/){
+        if(pos!=2 || setup)reject("framebuffer order")
+        setup=1
+    }
+    if(/^DEPTH /){
+        if(!setup || (recovery && !compute) || $0!="DEPTH bits=24")reject("depth setup")
+        step(2)
+    }
     if(/^PASS GLSL 330 cube$/)step(3)
     if(/^BEGIN depth frame=/){
         if(frame>=4 || $0!="BEGIN depth frame=" frame)reject("frame")
         step(4)
-        cb=submit=0
+        cb=submit=waiting=0
     }
     if(/^ARIEL CB0 /){
-        if(pos!=5 || $0 !~ /^ARIEL CB0 linear=1 dcc=0 /)reject("color")
+        if(pos!=5 || cb || $0 !~ /^ARIEL CB0 linear=1 dcc=0 /)reject("color")
         cb=1
     }
-    if(/^ARIEL submit /){
-        if(pos!=5 || $0 !~ /^ARIEL submit ip=0 bos=[1-9][0-9]* result=0$/)reject("graphics submission")
+    if(/^BEGIN depth fence$/){
+        if(pos!=5 || !cb || waiting)reject("fence order")
+        waiting=1
+    }
+    if(/^ARIEL submit/){
+        # One observed compute-ring setup event. Never count it as a draw.
+        if(pos==2 && setup && !compute && $0=="ARIEL submit ip=1 bos=6 result=0"){
+            compute=1
+            next
+        }
+        if(pos!=5 || !waiting || submit || $0 !~ /^ARIEL submit ip=0 bos=[1-9][0-9]* result=0$/)reject("graphics submission")
         submit=1
     }
     if(/^FENCE /){

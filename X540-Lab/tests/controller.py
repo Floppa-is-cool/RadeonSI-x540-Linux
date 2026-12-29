@@ -63,6 +63,7 @@ public final class Check {
   require(s.exists() && s.passed()==1 && !s.blocked());
   run(s,"buffers");require(s.passed()==2);
   run(s,"cube");require(s.blocked() && s.passed()==2);
+  require(!s.canRecheck());s.start("recheck",128);require(!s.busy);
   s.start("window",128);require(!s.busy);
   s.start("cube",128);require(!s.busy);
   run(s,"logs");require(s.blocked() && s.recent().contains("fixture-device-log"));
@@ -73,6 +74,13 @@ public final class Check {
   run(s,"cleanup");require(!s.exists() && s.passed()==0 && s.hasLog());
   require(Files.readAllLines(Path.of("calls")).equals(java.util.List.of("info","buffers","cube","logs","cleanup")));
   System.out.println("PASS JVM controller, full binary pipe, failure lockout, no retries, recovery, export and cleanup");
+  ctx.getSharedPreferences("private-run",0).edit().putString("id","0123456789abcdef0123456789abcdef")
+    .putInt("passed",2).putBoolean("stop",true).putString("status","cube stopped • exit 65. Export logs. Do not retry.").commit();
+  require(s.canRecheck());
+  run(s,"recheck");
+  require(!s.blocked() && !s.canRecheck() && s.passed()==3);
+  require(Files.readAllLines(Path.of("calls")).equals(java.util.List.of("info","buffers","cube","logs","cleanup","recheck")));
+  System.out.println("PASS JVM recovery only from audit stop, stage advanced without another cube");
   System.exit(0);
  }
 }'''
@@ -94,6 +102,9 @@ data=sys.stdin.buffer.read()
 if stage=='info':
  assert len(data)>38000000
  assert hashlib.sha256(data).hexdigest() in sys.argv[2]
+elif stage=='recheck':
+ assert data==Path('assets/audit.tar').read_bytes() and hashlib.sha256(data).hexdigest() in sys.argv[2]
+ print('PASS recheck complete')
 else:assert not data
 if stage=='cube':print('STOP simulated timeout');sys.exit(124)
 if stage=='logs':print('fixture-device-log');print('LOGS end')

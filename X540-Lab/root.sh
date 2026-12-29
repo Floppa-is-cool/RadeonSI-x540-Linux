@@ -8,7 +8,7 @@ fail() { echo "STOP $2" >&2; exit "$1"; }
 [ "$(id -u)" = 0 ] || fail 77 'Temporary root denied'
 case "$sid" in ''|*[!0-9a-f]*) exit 2;; esac
 [ "${#sid}" -eq 32 ] || exit 2
-case "$stage" in info|buffers|cube|window|logs|cleanup) ;; *) exit 2;; esac
+case "$stage" in info|buffers|cube|recheck|window|logs|cleanup) ;; *) exit 2;; esac
 dir=/data/local/tmp/x540-app-$sid
 node=/dev/dri/renderD$number
 r=$dir/root
@@ -117,6 +117,26 @@ fi
 echo '@INSIDE@  root/opt/x540-test/android.sh' | sha256sum -c -
 echo '@HELPER@  root/opt/x540-test/mount-private' | sha256sum -c -
 echo '@MANIFEST@  root/opt/x540-test/x540/SHA256SUMS' | sha256sum -c -
+# Migrate only the failed Alpha 11 audit. No device executable is replaced.
+if [ "$stage" = recheck ]; then
+ (
+  cd "$t"
+  echo '4d903950930015242532490e2f8a440648b518ea9aa26ff334ea88537e52bb9c  runner.sha256' | sha256sum -c -
+  sha256sum -c runner.sha256
+  [ -s .session ] && [ -s logs/cube.start ] && [ "$(cat logs/cube.process-exit)" = 0 ] &&
+   [ "$(cat logs/cube.exit)" = 65 ] && [ ! -e logs/window.start ] && [ ! -e logs/recheck.start ] ||
+   fail 65 'No completed Alpha 11 cube with audit exit 65'
+  mkdir -m 700 audit-11.1
+  cat >audit-11.1/update.tar
+  echo '@AUDIT@  audit-11.1/update.tar' | sha256sum -c -
+  tar -xf audit-11.1/update.tar -C audit-11.1
+  echo '@RUNNER@  audit-11.1/runner.sha256' | sha256sum -c -
+  for f in validate check.awk runner.sha256; do
+   cp "$f" "audit-11.1/old-$f"
+   mv "audit-11.1/$f" "$f"
+  done
+ )
+fi
 echo '@RUNNER@  root/opt/x540-test/runner.sha256' | sha256sum -c -
 (cd "$t" && sha256sum -c runner.sha256)
 display='' socket='' auth=''

@@ -15,12 +15,15 @@ case "$1" in
  cat <<'END'
 ELIGIBILITY failures=0
 GL_RENDERER=Samsung Xclipse 540 (experimental) (radeonsi, rembrandt, ACO, DRM 3.49, simulated)
+BEGIN RGBA8 D24 framebuffer
+ARIEL submit ip=1 bos=6 result=0
 DEPTH bits=24
 PASS GLSL 330 cube
 END
  for i in 0 1 2 3; do
   echo "BEGIN depth frame=$i"
   echo 'ARIEL CB0 linear=1 dcc=0 info=mock'
+  echo 'BEGIN depth fence'
   echo 'ARIEL submit ip=0 bos=6 result=0'
   echo 'FENCE depth result=0x911c'
   echo 'BEGIN depth read'
